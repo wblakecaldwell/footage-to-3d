@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Footage to 3D</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f7,#0f1a1c);--ink:light-dark(#122326,#e6eeef);--muted:light-dark(#4b6266,#9fb3b6);--card:light-dark(#ffffff,#172629);--line:light-dark(#d5e0e1,#26393c);--accent:light-dark(#127c8a,#4fc1c6)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:clamp(28px,5vw,64px) max(5vw,16px)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 12px}
+h2{font-size:26px;margin:0 0 6px}
+p{max-width:68ch;color:var(--muted);margin:0 0 16px}
+a{color:var(--accent)}
+.project{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:36px}
+.project img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+.body{padding:22px 24px 26px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.btn{display:inline-block;padding:11px 18px;border-radius:9px;background:var(--accent);color:light-dark(#fff,#0f1a1c);text-decoration:none;font-weight:600}
+.btn.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-top:18px}
+.gallery img{border-radius:8px;aspect-ratio:16/9;object-fit:cover}
+footer{margin-top:40px;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Footage to 3D</h1>
+  <p>Each model here is built from a single video, with that video as the only reference. No maps, photos or existing models. Each project keeps every version, so you can see how the model improves from one version to the next.</p>
+
+  <section class="project">
+    <img src="lake-bled/versions/v001-first-pass/preview/hero.jpg" alt="Rendered 3D model of the island and its church in Lake Bled">
+    <div class="body">
+      <h2>Lake Bled, Slovenia</h2>
+      <p>The island and its church, from a drone orbit. v001 is a hand-built three.js model, checked against the footage from four matching viewpoints. A photogrammetry version is in progress.</p>
+      <div class="actions">
+        <a class="btn" href="lake-bled/versions/v001-first-pass/viewer.html">Open v001 in 3D</a>
+        <a class="btn alt" href="lake-bled/versions/v001-first-pass/preview/all_comparisons.jpg">Video vs render</a>
+        <a class="btn alt" href="lake-bled/">Project notes</a>
+      </div>
+      <div class="gallery">
+        <img src="lake-bled/versions/v001-first-pass/preview/quay_side.jpg" alt="Render from the north-west, quay and jetty" loading="lazy">
+        <img src="lake-bled/versions/v001-first-pass/preview/tower_close.jpg" alt="Close render of the bell tower and church" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <footer>Source and methodology: <a href="https://github.com/wblakecaldwell/footage-to-3d">github.com/wblakecaldwell/footage-to-3d</a></footer>
+</main>
+</body>
+</html>

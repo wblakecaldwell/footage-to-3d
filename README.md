@@ -52,7 +52,12 @@ cd lake-bled
 tools/build.sh                                  # build, render and compare the latest version
 tools/build.sh versions/v001-first-pass         # rebuild a specific version
 tools/new-version.sh better-trees               # start the next version
+tools/publish.sh versions/v001-first-pass       # copy viewer + previews into the version folder for GitHub Pages
 ```
+
+## Website
+
+GitHub Pages serves the repo root at https://blakecaldwell.net/footage-to-3d/. `index.html` is the landing page. Each published version has a committed `viewer.html` (the self-contained 3D viewer) and `preview/` images, created by `tools/publish.sh`. Commit and push to update the site.
 
 ## Layout
 
