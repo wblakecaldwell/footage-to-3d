@@ -293,7 +293,7 @@ function loop() {
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
-const startModel = params.get('model') || (fixedSize ? '' : 'v2'); // the photoreal model by default; v1 shows while it loads
+const startModel = params.get('model') || (fixedSize ? '' : 'v3'); // the splat model by default; v1 shows while it loads
 if (startModel) setModel(startModel);
 if (params.get('tour') === 'all') startTour();
 else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.get('tour')));
