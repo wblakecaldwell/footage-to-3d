@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildWorld } from '../../versions/v1/model/src/scene.js';
 import { FLIGHTS, TOUR_ORDER } from './flights.js';
 import { MODELS } from './models.js';
+import { Atmosphere, TIMES, WEATHERS, FILMED_HOUR } from './weather.js';
 
 const params = new URLSearchParams(location.search);
 const fixedSize = params.get('w');
@@ -39,9 +40,18 @@ sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
 sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.3;
 scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xcfe3f0, 0x3d5a40, 0.6));
+const hemi = new THREE.HemisphereLight(0xcfe3f0, 0x3d5a40, 0.6);
+scene.add(hemi);
 
 const v1Island = buildWorld(scene); // adds lake + surrounding hills, returns the v1 island group
+const lake = scene.getObjectByName('lake');
+
+// ---------- weather and time of day ----------
+const atmos = new Atmosphere({ renderer, scene, sky, sun, hemi, lake, pmrem });
+atmos.adopt(v1Island);
+scene.children.forEach((o) => { if (o !== v1Island && o !== lake && o.isObject3D) atmos.adopt(o, { windows: false }); });
+const clampHour = (h) => Math.min(23.5, Math.max(4.5, h));
+atmos.set({ hour: clampHour(+params.get('time') || FILMED_HOUR), weather: WEATHERS.some((w) => w.id === params.get('weather')) ? params.get('weather') : 'clear' }, true);
 
 const camera = new THREE.PerspectiveCamera(45, W / H, 0.5, 20000);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -63,12 +73,15 @@ async function setModel(id) {
     if (tr.rotationY) g.rotation.y = tr.rotationY;
     if (tr.scale) g.scale.setScalar(tr.scale);
     g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+    atmos.adopt(g, { windows: false });
     scene.add(g); modelGroups[id] = g;
+    if (m.onLoad) m.onLoad(g, { scene, atmos, THREE });
     setStatus('');
   }
   for (const [k, g] of Object.entries(modelGroups)) g.visible = k === id;
   currentModel = id;
   renderModelList();
+  window.modelReady = true;
 }
 
 // ---------- camera moves: tours, presets, transitions ----------
@@ -160,6 +173,18 @@ const status = document.getElementById('status');
 const progress = document.getElementById('progress-bar');
 const caption = document.getElementById('caption');
 const setStatus = (s) => { status.textContent = s; };
+const timeSlider = document.getElementById('time');
+const timeLabel = document.getElementById('time-label');
+const timeList = document.getElementById('times');
+const weatherList = document.getElementById('weathers');
+const fmtHour = (h) => { const m = Math.round(h * 60) % (24 * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+function setAtmos(o) { atmos.set(o); renderAtmosUI(); }
+function renderAtmosUI() {
+  timeSlider.value = atmos.hour; timeLabel.textContent = fmtHour(atmos.hour);
+  timeList.replaceChildren(...TIMES.map((t) => button(t.label, `chip${Math.abs(t.hour - atmos.hour) < 0.05 ? ' on' : ''}`, () => setAtmos({ hour: t.hour }))));
+  weatherList.replaceChildren(...WEATHERS.map((w) => button(w.label, `chip${w.id === atmos.weather ? ' on' : ''}`, () => setAtmos({ weather: w.id }))));
+}
+timeSlider.addEventListener('input', () => { atmos.set({ hour: +timeSlider.value }, true); renderAtmosUI(); });
 
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } } };
 function setPanel(open) {
@@ -199,7 +224,7 @@ function renderModelList() {
     return b;
   }));
 }
-renderTourList(); renderViewList(); renderModelList();
+renderTourList(); renderViewList(); renderModelList(); renderAtmosUI();
 
 addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input,select,textarea')) return;
@@ -207,6 +232,8 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') stopMove();
   else if (e.key === 't' || e.key === 'T') (play && play.tour ? stopMove() : startTour());
   else if (/^[1-9]$/.test(e.key) && FLIGHTS[+e.key - 1]) startMove(FLIGHTS[+e.key - 1]);
+  else if (e.key === 'w' || e.key === 'W') { const i = WEATHERS.findIndex((w) => w.id === atmos.weather); setAtmos({ weather: WEATHERS[(i + 1) % WEATHERS.length].id }); }
+  else if (e.key === 'n' || e.key === 'N') { const i = TIMES.findIndex((t) => t.hour > atmos.hour + 0.05); setAtmos({ hour: (TIMES[i] || TIMES[0]).hour }); }
 });
 
 // while flying, the panel dims; moving the mouse brings it back for a moment
@@ -218,9 +245,11 @@ addEventListener('resize', () => {
   if (fixedSize) return;
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
 });
+let last = performance.now() / 1000;
 function loop() {
   const now = performance.now() / 1000;
   if (play) stepMove(now); else controls.update();
+  atmos.setTime(now); atmos.update(Math.min(0.1, now - last), camera); last = now;
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
@@ -231,11 +260,14 @@ else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.g
 loop();
 
 // hooks for headless checks: pose the camera at time t (0..1) of a flight and render one frame
-window.__pose = (id, t, time = 0) => { // time: seconds into a clip (used by animated scenery)
+// time: seconds into the clip; animated weather repeats exactly over the flight's duration
+window.__pose = (id, t, time = 0) => {
   stopMove(); const f = byId(id); const p = flightPose(f, t);
   camera.position.copy(p.pos); camera.lookAt(p.look); look.copy(p.look);
+  atmos.setTime(t * f.duration, f.duration); atmos.update(0, camera);
   renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
 };
 window.__flights = FLIGHTS.map((f) => f.id);
 window.__FLIGHTS = FLIGHTS;
+window.__atmos = (o) => { atmos.set(o, true); atmos.update(0, camera); renderAtmosUI(); };
 window.ready = true;
