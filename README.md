@@ -2,9 +2,9 @@
 
 Each subdirectory turns one video into a 3D model. The only reference for each model is its own video.
 
-| Preview | Project | Video | Status |
-|---|---|---|---|
-| <a href="lake-bled/"><img src="lake-bled/images/v1-thumb.jpg" width="240" alt="Lake Bled, Slovenia: v1 model"></a> | [Lake Bled, Slovenia](lake-bled/) | Drone orbit of the island and its church | v1 hand-built three.js model; v2 photogrammetry in progress |
+| Preview | Project | Video | Status | View |
+|---|---|---|---|---|
+| <a href="lake-bled/"><img src="lake-bled/images/v1-thumb.jpg" width="240" alt="Lake Bled, Slovenia: v1 model"></a> | [Lake Bled, Slovenia](lake-bled/) | Drone orbit of the island and its church | v1 hand-built three.js model; v2 photogrammetry in progress | [Open v1 in 3D](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/) |
 
 ## Ground rule: the video is the only reference
 

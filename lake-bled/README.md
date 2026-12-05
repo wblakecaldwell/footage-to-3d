@@ -1,6 +1,10 @@
 # Lake Bled, Slovenia: 3D model from the fly-by
 
-![Lake Bled, Slovenia: v1 model of the island and its church](images/v1-hero.jpg)
+[![Lake Bled, Slovenia: v1 model of the island and its church](images/v1-hero.jpg)](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/)
+
+### [▶ View the 3D model in your browser](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/)
+
+Drag to orbit, scroll to zoom, or jump between the preset camera views.
 
 A 3D model of the island and its church in Lake Bled, Slovenia, built only from `source/bled-fly-by.mp4` (a 4 min 52 s drone orbit). No maps, photos or existing models are used.
 
