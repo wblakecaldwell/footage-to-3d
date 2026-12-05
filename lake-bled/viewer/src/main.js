@@ -93,6 +93,9 @@ const VIEWS = [
   { id: 'tower_close', label: 'Tower', pos: [-58, 46, -66], look: [6, 22, -6] },
   { id: 'top_down', label: 'From above', pos: [0, 260, 1], look: [0, 0, 0] },
 ];
+// tour speed: a multiplier on every flight's pace (saved between visits; ?speed= in the URL)
+const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3];
+let speed = 1;
 const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, t)));
 let play = null;        // { flight, start, from: {pos, look}, trans, queue }
 const look = controls.target; // current look-at point, shared with OrbitControls
@@ -111,7 +114,7 @@ function startMove(target, { queue = null, tour = false } = {}) {
     flight: f, queue, tour,
     from: { pos: camera.position.clone(), look: look.clone() },
     trans: Math.min(5, Math.max(1.2, dist / 70)), // seconds to glide to the start of the move
-    start: performance.now() / 1000,
+    el: 0, // seconds into the move: the glide runs in real time, the flight itself at the chosen speed
   };
   controls.enabled = false;
   document.body.classList.add('flying');
@@ -126,10 +129,11 @@ function stopMove() {
   renderTourList();
 }
 
-function stepMove(now) {
+function stepMove(dt) {
   if (!play) return;
   const { flight: f, from, trans } = play;
-  const el = now - play.start;
+  play.el += play.el < trans ? dt : dt * speed;
+  const el = play.el;
   if (el < trans) {
     const k = ease(el / trans);
     const p0 = flightPose(f, 0);
@@ -173,6 +177,9 @@ const status = document.getElementById('status');
 const progress = document.getElementById('progress-bar');
 const caption = document.getElementById('caption');
 const setStatus = (s) => { status.textContent = s; };
+const speedList = document.getElementById('speeds');
+function setSpeed(x) { speed = x; store.set('bled-speed', String(x)); renderSpeedUI(); }
+function renderSpeedUI() { speedList.replaceChildren(...SPEEDS.map((x) => button(`${x}×`, `chip${x === speed ? ' on' : ''}`, () => setSpeed(x), `Tours at ${x}× speed`))); }
 const timeSlider = document.getElementById('time');
 const timeLabel = document.getElementById('time-label');
 const timeList = document.getElementById('times');
@@ -224,7 +231,8 @@ function renderModelList() {
     return b;
   }));
 }
-renderTourList(); renderViewList(); renderModelList(); renderAtmosUI();
+{ const want = +params.get('speed') || +store.get('bled-speed'); if (SPEEDS.includes(want)) speed = want; }
+renderTourList(); renderViewList(); renderModelList(); renderAtmosUI(); renderSpeedUI();
 
 addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input,select,textarea')) return;
@@ -232,6 +240,8 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') stopMove();
   else if (e.key === 't' || e.key === 'T') (play && play.tour ? stopMove() : startTour());
   else if (/^[1-9]$/.test(e.key) && FLIGHTS[+e.key - 1]) startMove(FLIGHTS[+e.key - 1]);
+  else if (e.key === '-' || e.key === '_') setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]);
+  else if (e.key === '=' || e.key === '+') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]);
   else if (e.key === 'w' || e.key === 'W') { const i = WEATHERS.findIndex((w) => w.id === atmos.weather); setAtmos({ weather: WEATHERS[(i + 1) % WEATHERS.length].id }); }
   else if (e.key === 'n' || e.key === 'N') { const i = TIMES.findIndex((t) => t.hour > atmos.hour + 0.05); setAtmos({ hour: (TIMES[i] || TIMES[0]).hour }); }
 });
@@ -248,7 +258,7 @@ addEventListener('resize', () => {
 let last = performance.now() / 1000;
 function loop() {
   const now = performance.now() / 1000;
-  if (play) stepMove(now); else controls.update();
+  if (play) stepMove(Math.min(0.1, now - last)); else controls.update();
   atmos.setTime(now); atmos.update(Math.min(0.1, now - last), camera); last = now;
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
@@ -261,10 +271,10 @@ loop();
 
 // hooks for headless checks: pose the camera at time t (0..1) of a flight and render one frame
 // time: seconds into the clip; animated weather repeats exactly over the flight's duration
-window.__pose = (id, t, time = 0) => {
+window.__pose = (id, t, time = 0, spd = 1) => {
   stopMove(); const f = byId(id); const p = flightPose(f, t);
   camera.position.copy(p.pos); camera.lookAt(p.look); look.copy(p.look);
-  atmos.setTime(t * f.duration, f.duration); atmos.update(0, camera);
+  atmos.setTime(t * f.duration / spd, f.duration / spd); atmos.update(0, camera);
   renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
 };
 window.__flights = FLIGHTS.map((f) => f.id);
