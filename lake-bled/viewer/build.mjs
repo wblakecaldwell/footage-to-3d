@@ -35,12 +35,23 @@ fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
 const share = path.join(here, '../versions/v1/preview/share.jpg');
 if (fs.existsSync(share)) fs.copyFileSync(share, path.join(out, 'share.jpg'));
-// packs for opening the page from disk: every file of a model, as data URLs (see src/assets.js)
+// the splat renderer, as its own script (loaded only when a splat model is picked); it uses the page's three
+const shared = { name: 'shared-three', setup(b) {
+  b.onResolve({ filter: /^three$/ }, () => ({ path: 'three', namespace: 'page-three' }));
+  b.onResolve({ filter: /^three\/addons\// }, (a) => ({ path: path.join(here, 'node_modules/three/examples/jsm', a.path.slice('three/addons/'.length)) }));
+  b.onLoad({ filter: /.*/, namespace: 'page-three' }, () => ({ contents: 'module.exports = window.__THREE;', loader: 'js' }));
+} };
+await build({
+  entryPoints: [path.join(here, 'src/splat-entry.js')], bundle: true, format: 'iife', minify: true, outfile: path.join(out, 'splat.js'),
+  plugins: [shared], logLevel: 'warning',
+});
+// copies for opening the page from disk: every model file as a script holding a data URL (see src/assets.js)
 const mdir = path.join(out, 'models');
-const MIME = { '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.json': 'application/json' };
-for (const f of fs.existsSync(mdir) ? fs.readdirSync(mdir).filter((f) => f.endsWith('.glb')) : []) {
-  const id = f.slice(0, -4), parts = [`${id}.glb`, `${id}-backdrop.webp`, `${id}-backdrop.json`].filter((x) => fs.existsSync(path.join(mdir, x)));
-  const map = Object.fromEntries(parts.map((x) => [`models/${x}`, `data:${MIME[path.extname(x)]};base64,${fs.readFileSync(path.join(mdir, x)).toString('base64')}`]));
-  fs.writeFileSync(path.join(mdir, `${id}.pack.js`), `Object.assign(window.__BLED_FILES = window.__BLED_FILES || {}, ${JSON.stringify(map)});\n`);
+const MIME = { '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.json': 'application/json', '.spz': 'application/octet-stream' };
+for (const f of fs.existsSync(mdir) ? fs.readdirSync(mdir) : []) {
+  if (f.endsWith('.js')) { if (!fs.existsSync(path.join(mdir, f.slice(0, -3)))) fs.unlinkSync(path.join(mdir, f)); continue; }
+  const mime = MIME[path.extname(f)]; if (!mime) continue;
+  const data = `data:${mime};base64,${fs.readFileSync(path.join(mdir, f)).toString('base64')}`;
+  fs.writeFileSync(path.join(mdir, `${f}.js`), `(window.__BLED_FILES = window.__BLED_FILES || {})[${JSON.stringify(`models/${f}`)}] = ${JSON.stringify(data)};\n`);
 }
 console.log('wrote explore/index.html', (html.length / 1024).toFixed(0), 'KB');

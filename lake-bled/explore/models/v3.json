@@ -1,0 +1,39 @@
+{
+ "source": "lake-bled/versions/v3/out/train/export_30000.ply",
+ "splats": 314223,
+ "keep": {
+  "cx": 5,
+  "cz": 0,
+  "r": 92,
+  "yMin": 0.1,
+  "yMax": 75,
+  "low": 4,
+  "near": 3,
+  "far": 8,
+  "minOpacity": 0.02,
+  "maxSize": 12
+ },
+ "parts": [
+  "models/v3-0.spz",
+  "models/v3-1.spz",
+  "models/v3-2.spz"
+ ],
+ "matrix": [
+  1,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  0,
+  1
+ ]
+}

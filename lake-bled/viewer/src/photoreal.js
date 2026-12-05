@@ -5,7 +5,7 @@
 // Everything is generated in code; the ripple normal map is procedural noise.
 import * as THREE from 'three';
 import { Water } from 'three/examples/jsm/objects/Water.js';
-import { assetUrl, fetchJson } from './assets.js';
+import { assetUrl, fetchJson, loadPack } from './assets.js';
 
 function hash(x, y, s) { const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); }
 
@@ -57,7 +57,7 @@ export function createPhotoreal({ scene, atmos, renderer }) {
   // a 360° photo of the shore, made from the video frames, on an open cylinder around the island
   async function addBackdrop(url) {
     const info = await fetchJson(url.replace(/\.webp$/, '.json'));
-    const tex = await new THREE.TextureLoader().loadAsync(assetUrl(url)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    await loadPack(url); const tex = await new THREE.TextureLoader().loadAsync(assetUrl(url)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const N = 512, pos = [], uv = [], idx = [];
     for (let i = 0; i <= N; i++) {
       const a = i / N * Math.PI * 2, x = info.center[0] + Math.cos(a) * info.R, z = info.center[1] + Math.sin(a) * info.R;
@@ -77,9 +77,13 @@ export function createPhotoreal({ scene, atmos, renderer }) {
     return sun.add(sky);
   };
 
-  function apply(p) {
+  // the tint that turns the light of the filmed hour into the light of p
+  function tintFor(p) {
     if (!ref) ref = tintOf(atmos.params(atmos.constructor.FILMED || 18.9, 'clear'));
-    const t = tintOf(p); const k = new THREE.Color(t.r / ref.r, t.g / ref.g, t.b / ref.b);
+    const t = tintOf(p); return new THREE.Color(t.r / ref.r, t.g / ref.g, t.b / ref.b);
+  }
+  function apply(p) {
+    const k = tintFor(p);
     // keep a floor of moonlit / twilight visibility, and compensate the exposure change
     // (photo materials skip tone mapping, so no exposure compensation is needed) k.r = Math.max(k.r, 0.025); k.g = Math.max(k.g, 0.03); k.b = Math.max(k.b, 0.045);
     for (const m of photoMats) { m.emissive.copy(k); }
@@ -112,7 +116,7 @@ export function createPhotoreal({ scene, atmos, renderer }) {
       apply(atmos.cur);
     },
     setActive(on) { water.visible = on; },
-    apply,
+    apply, tintFor,
     update() {
       const r = (x) => atmos.rate(x) * atmos.time;
       U.rates.value[0].set(r(1 / 17) % 1, r(1 / 29) % 1); U.rates.value[1].set(r(1 / 19) % 1, r(1 / 31) % 1);

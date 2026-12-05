@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { loadPack, assetUrl } from './assets.js';
+import { loadPack, assetUrl, loadScript, fetchJson, fetchBytes } from './assets.js';
 import { buildWorld } from '../../versions/v1/model/src/scene.js';
 import { FLIGHTS, TOUR_ORDER } from './flights.js';
 import { MODELS } from './models.js';
@@ -56,7 +56,7 @@ atmos.adopt(v1Island);
 scene.children.forEach((o) => { if (o !== v1Island && o !== lake && o.isObject3D) atmos.adopt(o, { windows: false }); });
 const clampHour = (h) => Math.min(23.5, Math.max(4.5, h));
 const photoreal = createPhotoreal({ scene, atmos, renderer });
-atmos.onApply = (p) => photoreal.apply(p);
+atmos.onApply = (p) => { photoreal.apply(p); if (splat) splat.setLook(p, photoreal.tintFor(p), scene.fog); };
 atmos.set({ hour: clampHour(+params.get('time') || FILMED_HOUR), weather: WEATHERS.some((w) => w.id === params.get('weather')) ? params.get('weather') : 'clear' }, true);
 
 const camera = new THREE.PerspectiveCamera(45, W / H, 0.5, 20000);
@@ -68,13 +68,14 @@ camera.position.set(-110, 62, 88); controls.target.set(2, 12, 0); controls.updat
 const modelGroups = { v1: v1Island };
 let currentModel = 'v1';
 const loader = new GLTFLoader();
+let splat = null; // the splat renderer, once a splat model is loaded
 async function setModel(id) {
   const m = MODELS.find((x) => x.id === id);
   if (!m || !m.available) return;
   if (m.kind === 'gltf' && !modelGroups[id]) {
     setStatus(`Loading ${m.label}…`);
     let gltf;
-    try { await loadPack(m.url.replace(/\.glb$/, '.pack.js')); gltf = await loader.loadAsync(assetUrl(m.url), (e) => e.total && setStatus(`Loading ${m.label}… ${Math.round(100 * e.loaded / e.total)}%`)); }
+    try { await loadPack(m.url); gltf = await loader.loadAsync(assetUrl(m.url), (e) => e.total && setStatus(`Loading ${m.label}… ${Math.round(100 * e.loaded / e.total)}%`)); }
     catch (err) { setStatus(`Couldn't load ${m.label} (${err.message}).`); return; }
     const g = gltf.scene; const tr = m.transform || {};
     if (tr.position) g.position.fromArray(tr.position);
@@ -87,7 +88,23 @@ async function setModel(id) {
     if (m.onLoad) m.onLoad(g, { scene, atmos, THREE });
     setStatus('');
   }
+  if (m.kind === 'splat' && !modelGroups[id]) {
+    // Gaussian splats: the renderer comes in its own script (explore/splat.js), loaded on first use
+    setStatus(`Loading ${m.label}…`);
+    try {
+      if (!window.BledSplat) { window.__THREE = THREE; await loadScript('splat.js'); }
+      if (!splat) { splat = window.BledSplat.createSplatModel({ renderer, scene }); scene.add(splat.group); }
+      const man = await fetchJson(m.url);
+      const parts = [];
+      for (const [i, u] of man.parts.entries()) { setStatus(`Loading ${m.label}… ${i + 1}/${man.parts.length}`); parts.push({ fileBytes: await fetchBytes(u) }); }
+      await splat.load(parts, man.matrix);
+    } catch (err) { setStatus(`Couldn't load ${m.label} (${err.message}).`); return; }
+    if (m.backdrop) { const b = await photoreal.addBackdrop(m.backdrop); scene.add(b); m.backdropMesh = b; }
+    modelGroups[id] = splat.group; atmos.apply(true);
+    setStatus('');
+  }
   for (const [k, g] of Object.entries(modelGroups)) g.visible = k === id;
+  if (splat) splat.setVisible(modelGroups[id] === splat.group);
   lake.visible = !m.photoreal; photoreal.setActive(!!m.photoreal);
   for (const o of v1Surroundings) o.visible = !m.backdropMesh;
   for (const x of MODELS) if (x.backdropMesh) x.backdropMesh.visible = x.id === id;
@@ -272,6 +289,7 @@ function loop() {
   const now = performance.now() / 1000;
   if (play) stepMove(Math.min(0.1, now - last)); else controls.update();
   atmos.setTime(now); atmos.update(Math.min(0.1, now - last), camera); photoreal.update(); last = now;
+  if (splat) splat.update(camera);
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
@@ -287,14 +305,20 @@ window.__pose = (id, t, time = 0, spd = 1) => {
   stopMove(); const f = byId(id); const p = flightPose(f, t);
   camera.position.copy(p.pos); camera.lookAt(p.look); look.copy(p.look);
   atmos.setTime(t * f.duration / spd, f.duration / spd); atmos.update(0, camera); photoreal.update();
-  renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
+  return capture();
 };
+// one finished frame; splats are sorted for this exact camera first
+async function capture() {
+  camera.updateMatrixWorld();
+  if (splat && splat.group.visible) { await splat.prepare(camera); renderer.render(scene, camera); await splat.prepare(camera); }
+  renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
+}
 window.__flights = FLIGHTS.map((f) => f.id);
 window.__FLIGHTS = FLIGHTS;
 // clearance of a flight above (or beside) the visible model: smallest distance from the camera to any surface
 window.__view = (id) => {
   stopMove(); const v = VIEWS.find((x) => x.id === id); camera.position.fromArray(v.pos); look.fromArray(v.look); camera.lookAt(look);
-  atmos.update(0, camera); photoreal.update(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
+  atmos.update(0, camera); photoreal.update(); return capture();
 };
 window.__height = (x, z) => { const r = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0)); const h = r.intersectObject(modelGroups[currentModel], true)[0]; return h ? h.point.y : 0; };
 window.__clearance = (id, samples = 600) => {
