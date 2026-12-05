@@ -113,6 +113,15 @@ export function createPhotoreal({ scene, atmos, renderer }) {
         o.castShadow = false; o.receiveShadow = true;
       });
       atmos.adopt(root, { windows: false });
+      // no specular sheen: the photos already hold the real reflections (shiny roofs read as ice otherwise)
+      for (const m of photoMats) {
+        const prev = m.onBeforeCompile;
+        m.onBeforeCompile = (sh, r) => {
+          if (prev) prev(sh, r);
+          sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.0;');
+        };
+        m.needsUpdate = true;
+      }
       apply(atmos.cur);
     },
     setActive(on) { water.visible = on; },

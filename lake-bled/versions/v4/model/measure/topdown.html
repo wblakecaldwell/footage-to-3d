@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><body style="margin:0">
+<script type="importmap">{"imports":{"three":"/lake-bled/viewer/node_modules/three/build/three.module.js","three/examples/jsm/":"/lake-bled/viewer/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// Orthographic top view of the v2 photogrammetry mesh: its photo colours and its height (metres above the lake)
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+const X0 = -80, X1 = 80, Z0 = -50, Z1 = 50, PX = 10; // area (m) and pixels per metre
+const W = (X1 - X0) * PX, H = (Z1 - Z0) * PX;
+const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const gltf = await new GLTFLoader().loadAsync('/lake-bled/explore/models/v2.glb');
+const scene = new THREE.Scene(); scene.add(gltf.scene);
+const cam = new THREE.OrthographicCamera(X0, X1, -Z0, -Z1, 1, 1000); // looking down -Y; image up = -z (north)
+cam.position.set(0, 500, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+const colorMats = [], hMat = new THREE.ShaderMaterial({
+  vertexShader: 'varying float vY; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: 'varying float vY; void main(){ gl_FragColor = vec4(vY, 0.0, 0.0, 1.0); }', side: THREE.DoubleSide,
+});
+gltf.scene.traverse((o) => { if (o.isMesh) { colorMats.push([o, new THREE.MeshBasicMaterial({ map: o.material.map, side: THREE.DoubleSide })]); } });
+colorMats.forEach(([o, m]) => (o.material = m));
+renderer.setClearColor(0x000000, 0); renderer.render(scene, cam);
+const color = renderer.domElement.toDataURL('image/png');
+colorMats.forEach(([o]) => (o.material = hMat));
+const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType });
+renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, cam);
+const px = new Float32Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+const h = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) h[y * W + x] = px[((H - 1 - y) * W + x) * 4];
+let s = ''; const b = new Uint8Array(h.buffer); for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+window.result = { W, H, X0, Z0, PX, color, height: btoa(s) }; window.done = true;
+</script></body></html>

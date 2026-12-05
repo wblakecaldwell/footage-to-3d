@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><body style="margin:0">
+<script type="importmap">{"imports":{"three":"/lake-bled/viewer/node_modules/three/build/three.module.js","three/examples/jsm/":"/lake-bled/viewer/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// alignment check: v1 geometry drawn as edges over video frames, from Object Capture's solved cameras
+import * as THREE from 'three';
+import { BUILDINGS, buildingGeometry, towerGeometry } from '../src/buildings.js';
+const q = new URLSearchParams(location.search);
+const poses = await (await fetch('/lake-bled/versions/v2/out/full4/poses.json')).json();
+const align = new THREE.Matrix4().fromArray((await (await fetch('/lake-bled/explore/models/v2.align.json')).json()).matrix);
+const W = +q.get('w') || 960, H = W * 9 / 16;
+const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); renderer.setSize(W, H); document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const geos = [...BUILDINGS.map(buildingGeometry), ...towerGeometry()];
+for (const g of geos) {
+  scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), new THREE.LineBasicMaterial({ color: 0xff00ff })));
+}
+const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false }));
+bg.material.toneMapped = false; const bgScene = new THREE.Scene(); bgScene.add(bg); const bgCam = new THREE.Camera();
+const cam = new THREE.PerspectiveCamera(42.2, W / H, 1, 5000);
+renderer.autoClear = false;
+window.shot = async (id) => {
+  const p = poses[id];
+  const m = align.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(...p.t), new THREE.Quaternion(...p.q), new THREE.Vector3(1, 1, 1)));
+  const s = new THREE.Vector3(); m.decompose(cam.position, cam.quaternion, s); cam.updateMatrixWorld();
+  const tex = await new THREE.TextureLoader().loadAsync('/lake-bled/versions/v2/capture/frames4/' + p.file); tex.colorSpace = THREE.SRGBColorSpace;
+  bg.material.map = tex; bg.material.needsUpdate = true;
+  renderer.clear(); renderer.render(bgScene, bgCam); renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/jpeg', 0.9);
+};
+window.ready = true;
+</script></body></html>

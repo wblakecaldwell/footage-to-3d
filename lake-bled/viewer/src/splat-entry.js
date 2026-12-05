@@ -5,10 +5,11 @@
 // and weather by a per-splat shader step (a Spark "world modifier"):
 //   colour × atmosphere tint, darkened when wet, snow on flat upward-facing splats,
 //   floodlights on the church at night, and the scene's linear fog by distance from the camera.
+// A model can also cut splats away inside boxes (where clean painted buildings stand instead, v4).
 import * as THREE from 'three';
 import { SparkRenderer, SplatMesh, dyno } from '@sparkjsdev/spark';
 
-function createSplatModel({ renderer, scene }) {
+function createSplatRenderer({ renderer, scene }) {
   const spark = new SparkRenderer({ renderer });
   scene.add(spark);
   const U = {
@@ -20,6 +21,11 @@ function createSplatModel({ renderer, scene }) {
     flood: dyno.dynoFloat(0), floodAt: dyno.dynoVec3(new THREE.Vector3(2.6, 0, -9.7)),
   };
   const inTypes = { gsplat: dyno.Gsplat, tint: 'vec3', fogCol: 'vec3', fogNear: 'float', fogFar: 'float', cam: 'vec3', wet: 'float', snow: 'float', flood: 'float', floodAt: 'vec3' };
+  // cuts: [{ c: [x, z], hl, hd, angDeg, y0, y1 }] boxes in the shared frame; splats inside are hidden
+  const makeModifier = (cuts) => {
+  const cutCode = cuts.map((b) => { const a = b.angDeg * Math.PI / 180, f = (x) => x.toFixed(4);
+    return `{ vec2 d = p.xz - vec2(${f(b.c[0])}, ${f(b.c[1])}); vec2 uv = vec2(d.x * ${f(Math.cos(a))} + d.y * ${f(Math.sin(a))}, -d.x * ${f(Math.sin(a))} + d.y * ${f(Math.cos(a))});
+      if (abs(uv.x) < ${f(b.hl)} && abs(uv.y) < ${f(b.hd)} && p.y > ${f(b.y0)} && p.y < ${f(b.y1)}) ${'${o.gsplat}'}.rgba.a = 0.0; }`; }).join('\n');
   const look = new dyno.Dyno({
     inTypes, outTypes: { gsplat: dyno.Gsplat },
     globals: () => dyno.unindentLines(`
@@ -44,24 +50,25 @@ function createSplatModel({ renderer, scene }) {
       c += ${o.gsplat}.rgba.rgb * vec3(1.0, 0.78, 0.5) * ${i.flood} * 1.6 * exp(-dTower / 14.0) * smoothstep(-2.0, 12.0, p.y);
       float f = smoothstep(0.0, 1.0, clamp((length(p - ${i.cam}) - ${i.fogNear}) / max(1.0, ${i.fogFar} - ${i.fogNear}), 0.0, 1.0));
       ${o.gsplat}.rgba.rgb = mix(c, ${i.fogCol}, f);
-    `),
+    `).concat(dyno.unindentLines(cutCode.replaceAll('${o.gsplat}', o.gsplat))),
   });
-  const modifier = dyno.dynoBlock({ gsplat: dyno.Gsplat }, { gsplat: dyno.Gsplat }, ({ gsplat }) => ({
+  return dyno.dynoBlock({ gsplat: dyno.Gsplat }, { gsplat: dyno.Gsplat }, ({ gsplat }) => ({
     gsplat: look.apply({ gsplat, ...U }).gsplat,
   }));
+  };
 
-  const group = new THREE.Group(); group.name = 'splat_model';
-  const meshes = [];
   return {
-    group, spark,
-    // parts: [{ fileBytes }] or [{ url }]; matrix: column-major 4x4 from the splats' frame to the shared frame
-    async load(parts, matrix) {
+    spark,
+    // a model: parts [{ fileBytes }] or [{ url }]; matrix: column-major 4x4 from the splats' frame to the shared frame
+    async makeModel(parts, matrix, cuts = []) {
+      const group = new THREE.Group(); group.name = 'splat_model';
+      const modifier = makeModifier(cuts);
       for (const part of parts) {
         const m = new SplatMesh({ ...part, fileType: 'spz', worldModifier: modifier });
-        await m.initialized;
-        meshes.push(m); group.add(m);
+        await m.initialized; group.add(m);
       }
       group.matrixAutoUpdate = false; group.matrix.fromArray(matrix); group.matrixWorldNeedsUpdate = true;
+      return group;
     },
     // p: the atmosphere's current parameters, k: the tint the photoreal mesh uses
     setLook(p, k, fog) {
@@ -73,8 +80,7 @@ function createSplatModel({ renderer, scene }) {
     update(camera) { U.cam.value.copy(camera.position); },
     // make sure the splats are sorted for this camera before a single-frame capture
     async prepare(camera) { U.cam.value.copy(camera.position); await spark.update({ scene, camera }); },
-    setVisible(on) { group.visible = on; spark.visible = on; },
   };
 }
 
-window.BledSplat = { createSplatModel };
+window.BledSplat = { createSplatRenderer };

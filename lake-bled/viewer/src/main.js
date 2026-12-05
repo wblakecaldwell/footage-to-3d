@@ -69,6 +69,15 @@ const modelGroups = { v1: v1Island };
 let currentModel = 'v1';
 const loader = new GLTFLoader();
 let splat = null; // the splat renderer, once a splat model is loaded
+// Gaussian splats: the renderer comes in its own script (explore/splat.js), loaded on first use
+async function loadSplats(m, url, cuts = []) {
+  if (!window.BledSplat) { window.__THREE = THREE; await loadScript('splat.js'); }
+  if (!splat) splat = window.BledSplat.createSplatRenderer({ renderer, scene });
+  const man = await fetchJson(url);
+  const parts = [];
+  for (const [i, u] of man.parts.entries()) { setStatus(`Loading ${m.label}… ${i + 1}/${man.parts.length}`); parts.push({ fileBytes: await fetchBytes(u) }); }
+  return splat.makeModel(parts, man.matrix, cuts);
+}
 async function setModel(id) {
   const m = MODELS.find((x) => x.id === id);
   if (!m || !m.available) return;
@@ -84,27 +93,23 @@ async function setModel(id) {
     g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
     if (m.photoreal) photoreal.adoptModel(g); else atmos.adopt(g, { windows: false });
     if (m.backdrop) { const b = await photoreal.addBackdrop(m.backdrop); scene.add(b); m.backdropMesh = b; }
+    if (m.splats) { // painted buildings plus splats for everything else (trees, ground), cut away where the buildings stand
+      try { g.add(await loadSplats(m, m.splats, m.splatCuts || [])); } catch (err) { setStatus(`Couldn't load ${m.label} (${err.message}).`); return; }
+      atmos.apply(true);
+    }
     scene.add(g); modelGroups[id] = g;
     if (m.onLoad) m.onLoad(g, { scene, atmos, THREE });
     setStatus('');
   }
   if (m.kind === 'splat' && !modelGroups[id]) {
-    // Gaussian splats: the renderer comes in its own script (explore/splat.js), loaded on first use
     setStatus(`Loading ${m.label}…`);
-    try {
-      if (!window.BledSplat) { window.__THREE = THREE; await loadScript('splat.js'); }
-      if (!splat) { splat = window.BledSplat.createSplatModel({ renderer, scene }); scene.add(splat.group); }
-      const man = await fetchJson(m.url);
-      const parts = [];
-      for (const [i, u] of man.parts.entries()) { setStatus(`Loading ${m.label}… ${i + 1}/${man.parts.length}`); parts.push({ fileBytes: await fetchBytes(u) }); }
-      await splat.load(parts, man.matrix);
-    } catch (err) { setStatus(`Couldn't load ${m.label} (${err.message}).`); return; }
+    let g;
+    try { g = await loadSplats(m, m.url); } catch (err) { setStatus(`Couldn't load ${m.label} (${err.message}).`); return; }
     if (m.backdrop) { const b = await photoreal.addBackdrop(m.backdrop); scene.add(b); m.backdropMesh = b; }
-    modelGroups[id] = splat.group; atmos.apply(true);
+    scene.add(g); modelGroups[id] = g; atmos.apply(true);
     setStatus('');
   }
   for (const [k, g] of Object.entries(modelGroups)) g.visible = k === id;
-  if (splat) splat.setVisible(modelGroups[id] === splat.group);
   lake.visible = !m.photoreal; photoreal.setActive(!!m.photoreal);
   for (const o of v1Surroundings) o.visible = !m.backdropMesh;
   for (const x of MODELS) if (x.backdropMesh) x.backdropMesh.visible = x.id === id;
@@ -293,7 +298,7 @@ function loop() {
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
-const startModel = params.get('model') || (fixedSize ? '' : 'v3'); // the splat model by default; v1 shows while it loads
+const startModel = params.get('model') || (fixedSize ? '' : 'v4'); // painted buildings + splat trees by default; v1 shows while it loads
 if (startModel) setModel(startModel);
 if (params.get('tour') === 'all') startTour();
 else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.get('tour')));
@@ -310,7 +315,7 @@ window.__pose = (id, t, time = 0, spd = 1) => {
 // one finished frame; splats are sorted for this exact camera first
 async function capture() {
   camera.updateMatrixWorld();
-  if (splat && splat.group.visible) { await splat.prepare(camera); renderer.render(scene, camera); await splat.prepare(camera); }
+  if (splat) { await splat.prepare(camera); renderer.render(scene, camera); await splat.prepare(camera); }
   renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
 }
 window.__flights = FLIGHTS.map((f) => f.id);
@@ -330,6 +335,6 @@ window.__clearance = (id, samples = 600) => {
   }
   return worst;
 };
-window.__atmosObj = atmos; window.__photoreal = photoreal;
+window.__atmosObj = atmos; window.__photoreal = photoreal; window.__models = modelGroups;
 window.__atmos = (o) => { atmos.set(o, true); atmos.update(0, camera); renderAtmosUI(); };
 window.ready = true;
