@@ -1,6 +1,6 @@
 {
- "source": "lake-bled/versions/v3/out/train/export_30000.ply",
- "splats": 314223,
+ "source": "lake-bled/versions/v3/out/train2/export_25000.ply",
+ "splats": 974781,
  "keep": {
   "cx": 5,
   "cz": 0,
@@ -16,7 +16,12 @@
  "parts": [
   "models/v3-0.spz",
   "models/v3-1.spz",
-  "models/v3-2.spz"
+  "models/v3-2.spz",
+  "models/v3-3.spz",
+  "models/v3-4.spz",
+  "models/v3-5.spz",
+  "models/v3-6.spz",
+  "models/v3-7.spz"
  ],
  "matrix": [
   1,

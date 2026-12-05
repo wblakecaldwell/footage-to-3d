@@ -11,6 +11,7 @@ Parent: v2
   - moves the splats into the shared frame with v2's alignment,
   - keeps only the island, using v2's footprint, and drops the trained lake, its mirror image under the water and anything far away,
   - compresses it to SPZ in parts of 2 to 2.5 MB (`explore/models/v3-*.spz`, listed in `v3.json`).
+- The committed splats come from a denser run (lower growth threshold, about 975,000 splats on the island, 18 MB), stopped at 25,000 of a planned 50,000 steps. Next to a 30,000-step run with default growth (6 MB) it has fewer needles at mid-range and readable tower windows.
 - In the explorer, v3 uses the photoreal lake and v2's photo backdrop. Spark (`@sparkjsdev/spark`) renders the splats and comes in its own script, `explore/splat.js`, which loads only when v3 is picked. The time of day and weather tint every splat. The same per-splat step also darkens them when wet, puts snow on flat upward-facing splats, adds floodlights at night and applies the scene's fog. three.js is now 0.187, which Spark needs.
 
 ## Still wrong
@@ -25,7 +26,8 @@ Parent: v2
 ```bash
 cd lake-bled/versions/v3
 node splat/dataset.mjs ../v2/out/full4 ../v2/capture/frames4 out/dataset   # needs v2's Object Capture run
-brush_app out/dataset --total-steps 30000 --max-splats 2000000 --sh-degree 1 --export-path out/train
-node splat/prepare.mjs out/train/export_30000.ply
+brush_app out/dataset --total-steps 50000 --max-splats 4000000 --sh-degree 1 --growth-grad-threshold 0.00002 \
+  --growth-select-fraction 0.2 --growth-stop-iter 30000 --export-every 25000 --export-path out/train2   # about 1 hour to step 25,000
+node splat/prepare.mjs out/train2/export_25000.ply
 cd ../../viewer && node build.mjs
 ```
