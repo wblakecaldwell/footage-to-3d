@@ -71,7 +71,7 @@ const loader = new GLTFLoader();
 let splat = null; // the splat renderer, once a splat model is loaded
 // Gaussian splats: the renderer comes in its own script (explore/splat.js), loaded on first use
 async function loadSplats(m, url, cuts = []) {
-  if (!window.BledSplat) { window.__THREE = THREE; await loadScript('splat.js'); }
+  if (!window.BledSplat) { window.__THREE = THREE; await loadScript(__SPLAT_URL__); } // splat.js?v=<content hash>, set by build.mjs
   if (!splat) splat = window.BledSplat.createSplatRenderer({ renderer, scene });
   const man = await fetchJson(url);
   const parts = [];
