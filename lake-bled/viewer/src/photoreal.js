@@ -5,6 +5,7 @@
 // Everything is generated in code; the ripple normal map is procedural noise.
 import * as THREE from 'three';
 import { Water } from 'three/examples/jsm/objects/Water.js';
+import { assetUrl, fetchJson } from './assets.js';
 
 function hash(x, y, s) { const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); }
 
@@ -55,8 +56,8 @@ export function createPhotoreal({ scene, atmos, renderer }) {
   const backdrops = [];
   // a 360° photo of the shore, made from the video frames, on an open cylinder around the island
   async function addBackdrop(url) {
-    const info = await (await fetch(url.replace(/\.webp$/, '.json'))).json();
-    const tex = await new THREE.TextureLoader().loadAsync(url); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const info = await fetchJson(url.replace(/\.webp$/, '.json'));
+    const tex = await new THREE.TextureLoader().loadAsync(assetUrl(url)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const N = 512, pos = [], uv = [], idx = [];
     for (let i = 0; i <= N; i++) {
       const a = i / N * Math.PI * 2, x = info.center[0] + Math.cos(a) * info.R, z = info.center[1] + Math.sin(a) * info.R;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadPack, assetUrl } from './assets.js';
 import { buildWorld } from '../../versions/v1/model/src/scene.js';
 import { FLIGHTS, TOUR_ORDER } from './flights.js';
 import { MODELS } from './models.js';
@@ -73,7 +74,7 @@ async function setModel(id) {
   if (m.kind === 'gltf' && !modelGroups[id]) {
     setStatus(`Loading ${m.label}…`);
     let gltf;
-    try { gltf = await loader.loadAsync(m.url, (e) => e.total && setStatus(`Loading ${m.label}… ${Math.round(100 * e.loaded / e.total)}%`)); }
+    try { await loadPack(m.url.replace(/\.glb$/, '.pack.js')); gltf = await loader.loadAsync(assetUrl(m.url), (e) => e.total && setStatus(`Loading ${m.label}… ${Math.round(100 * e.loaded / e.total)}%`)); }
     catch (err) { setStatus(`Couldn't load ${m.label} (${err.message}).`); return; }
     const g = gltf.scene; const tr = m.transform || {};
     if (tr.position) g.position.fromArray(tr.position);

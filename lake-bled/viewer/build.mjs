@@ -35,4 +35,12 @@ fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
 const share = path.join(here, '../versions/v1/preview/share.jpg');
 if (fs.existsSync(share)) fs.copyFileSync(share, path.join(out, 'share.jpg'));
+// packs for opening the page from disk: every file of a model, as data URLs (see src/assets.js)
+const mdir = path.join(out, 'models');
+const MIME = { '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.json': 'application/json' };
+for (const f of fs.existsSync(mdir) ? fs.readdirSync(mdir).filter((f) => f.endsWith('.glb')) : []) {
+  const id = f.slice(0, -4), parts = [`${id}.glb`, `${id}-backdrop.webp`, `${id}-backdrop.json`].filter((x) => fs.existsSync(path.join(mdir, x)));
+  const map = Object.fromEntries(parts.map((x) => [`models/${x}`, `data:${MIME[path.extname(x)]};base64,${fs.readFileSync(path.join(mdir, x)).toString('base64')}`]));
+  fs.writeFileSync(path.join(mdir, `${id}.pack.js`), `Object.assign(window.__BLED_FILES = window.__BLED_FILES || {}, ${JSON.stringify(map)});\n`);
+}
 console.log('wrote explore/index.html', (html.length / 1024).toFixed(0), 'KB');
