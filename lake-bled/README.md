@@ -1,5 +1,7 @@
 # Lake Bled, Slovenia: 3D model from the fly-by
 
+![Lake Bled, Slovenia: v001 model of the island and its church](images/v001-hero.jpg)
+
 A 3D model of the island and its church in Lake Bled, Slovenia, built only from `source/bled-fly-by.mp4` (a 4 min 52 s drone orbit). No maps, photos or existing models are used.
 
 ## Layout
