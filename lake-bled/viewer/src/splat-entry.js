@@ -18,9 +18,9 @@ function createSplatRenderer({ renderer, scene }) {
     fogNear: dyno.dynoFloat(250), fogFar: dyno.dynoFloat(2200),
     cam: dyno.dynoVec3(new THREE.Vector3()),
     wet: dyno.dynoFloat(0), snow: dyno.dynoFloat(0),
-    flood: dyno.dynoFloat(0), floodAt: dyno.dynoVec3(new THREE.Vector3(2.6, 0, -9.7)),
+    flood: dyno.dynoFloat(0), maxStretch: dyno.dynoFloat(+(new URLSearchParams(location.search).get('stretch') || 3)), floodAt: dyno.dynoVec3(new THREE.Vector3(2.6, 0, -9.7)),
   };
-  const inTypes = { gsplat: dyno.Gsplat, tint: 'vec3', fogCol: 'vec3', fogNear: 'float', fogFar: 'float', cam: 'vec3', wet: 'float', snow: 'float', flood: 'float', floodAt: 'vec3' };
+  const inTypes = { gsplat: dyno.Gsplat, tint: 'vec3', fogCol: 'vec3', fogNear: 'float', fogFar: 'float', cam: 'vec3', wet: 'float', snow: 'float', flood: 'float', maxStretch: 'float', floodAt: 'vec3' };
   // cuts: [{ c: [x, z], hl, hd, angDeg, y0, y1 }] boxes in the shared frame; splats inside are hidden
   const makeModifier = (cuts) => {
   const cutCode = cuts.map((b) => { const a = b.angDeg * Math.PI / 180, f = (x) => x.toFixed(4);
@@ -38,6 +38,10 @@ function createSplatRenderer({ renderer, scene }) {
       vec3 p = ${o.gsplat}.center;
       // the splat's flattest axis approximates its surface normal
       vec3 s = ${o.gsplat}.scales;
+      // no needles: the drone never flew close, so training left long thin splats that read as threads up
+      // close; cap the longest axis at a few times the middle one
+      float sMx = max(s.x, max(s.y, s.z)), sMn = min(s.x, min(s.y, s.z)), sMid = s.x + s.y + s.z - sMx - sMn;
+      ${o.gsplat}.scales = min(s, vec3(${i.maxStretch} * sMid));
       vec3 ax = s.x < s.y ? (s.x < s.z ? vec3(1,0,0) : vec3(0,0,1)) : (s.y < s.z ? vec3(0,1,0) : vec3(0,0,1));
       float up = abs(bledQuatRotate(${o.gsplat}.quaternion, ax).y);
       // colours are display (sRGB) values: apply the linear tint as its sRGB equivalent
