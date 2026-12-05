@@ -9,7 +9,7 @@ Parent: v1
   - levels it by fitting a plane to the reconstructed lake surface,
   - removes the reconstructed water (turquoise triangles near the water line) and stray fragments,
   - scales it so the spire tip matches v1's height and rotates it for the best overlap with v1's footprint (the spire is pinned to v1's tower), so every explorer tour and camera view works unchanged,
-  - writes `explore/models/v2.glb` plus `v2.align.json`, the full transform from Object Capture's frame to the shared frame.
+  - writes `explore/models/v2.glb` (the colour map as WebP, about 3 MB; the explorer only uses the colour map) plus `v2.align.json`, the full transform from Object Capture's frame to the shared frame.
 - `model/backdrop/` builds a 360° photo backdrop of the lake shore from the same frames: it uses the camera poses Object Capture solved, calibrates the lens by matching renders of the model against the frames, projects every frame onto a cylinder around the island, keeps the views with the least parallax, and cuts out sky and lake so the explorer's own sky and water show through. Output: `explore/models/v2-backdrop.webp`.
 - In the explorer, v2 runs in photoreal mode: the textures are shown as photographed light (no second round of shading), tinted by the time of day and weather; a reflective lake with moving ripples; snow settles and rain darkens the photo surfaces; floodlights at night.
 

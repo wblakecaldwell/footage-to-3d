@@ -305,5 +305,6 @@ window.__clearance = (id, samples = 600) => {
   }
   return worst;
 };
+window.__atmosObj = atmos; window.__photoreal = photoreal;
 window.__atmos = (o) => { atmos.set(o, true); atmos.update(0, camera); renderAtmosUI(); };
 window.ready = true;

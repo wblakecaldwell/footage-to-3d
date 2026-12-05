@@ -142,7 +142,7 @@ export class Atmosphere {
           #include <fog_pars_fragment>
           void main(){
             vec2 uv = vUv * 7.0 + offset + layer * 0.31;
-            float n = texture2D(map, uv).r * 0.65 + texture2D(map, uv * 2.3 - offset * 0.7).r * 0.35;
+            float n = texture2D(map, uv).r * 0.65 + texture2D(map, vUv * 16.1 - offset + layer * 0.53).r * 0.35;
             float edge = 1.0 - smoothstep(600.0, 1100.0, length(vW.xz));
             float a = smoothstep(0.32, 0.8, n) * amount * (0.55 - layer * 0.08) * edge;
             gl_FragColor = vec4(color, a);
@@ -171,7 +171,7 @@ export class Atmosphere {
         void main(){
           const float B = 90.0, H = 60.0;
           vec3 p;
-          p.y = cam.y + H * 0.5 - H * fract(seed.y + phase * (0.9 + 0.2 * seed.z));
+          p.y = cam.y + H * 0.5 - H * fract(seed.y + phase);
           p.xz = cam.xz + mod(seed.xz * B - cam.xz, B) - B * 0.5;
           p.x += (cam.y + H * 0.5 - p.y) * 0.12;                   // a little wind slant
           p += aEnd * vec3(0.06, 0.55, 0.0);                        // streak, upwards and upwind
@@ -201,9 +201,9 @@ export class Atmosphere {
         void main(){
           const float B = 70.0, H = 45.0;
           vec3 p;
-          p.y = cam.y + H * 0.5 - H * fract(seed.y + phase * (0.8 + 0.4 * seed.z));
+          p.y = cam.y + H * 0.5 - H * fract(seed.y + phase * (1.0 + floor(seed.z * 2.0)));   // two fall speeds, both whole multiples
           p.xz = cam.xz + mod(seed.xz * B - cam.xz, B) - B * 0.5;
-          p.x += sin(sway + seed.z * 40.0) * 0.8; p.z += cos(sway * 0.8 + seed.x * 40.0) * 0.6;
+          p.x += sin(sway + seed.z * 40.0) * 0.8; p.z += cos(sway * 2.0 + seed.x * 40.0) * 0.6;
           vA = step(0.0, p.y) * (1.0 - smoothstep(B * 0.3, B * 0.5, length(p.xz - cam.xz)));
           vec4 mvPosition = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition;
           vA *= smoothstep(2.0, 6.0, -mvPosition.z);            // no giant flakes against the lens
@@ -328,8 +328,9 @@ export class Atmosphere {
     this.snowMat.uniforms.phase.value = t * this.rate(0.028);
     this.snowMat.uniforms.sway.value = t * this.rate(0.11) * Math.PI * 2;
     if (camera) { this.rainMat.uniforms.cam.value.copy(camera.position); this.snowMat.uniforms.cam.value.copy(camera.position); }
-    const drift = t * this.rate(0.004);
-    this.mistMats.forEach((m, i) => m.uniforms.offset.value.set(drift * (1 + i * 0.25), drift * 0.4));
+    // whole-number multiples of snapped rates only, so every drift repeats exactly over a loop
+    const drift = t * this.rate(0.004), driftZ = t * this.rate(0.0016);
+    this.mistMats.forEach((m, i) => m.uniforms.offset.value.set(drift * (1 + (i % 2)), driftZ));
     this.dome.material.uniforms.drift.value = t * this.rate(0.0015);
     if (this.lake && this.lake.material.normalMap) { const n = this.lake.material.normalMap; n.offset.set(t * this.rate(0.02 + 0.05 * p.rain), t * this.rate(0.013)); }
     this.rain.visible = p.rain > 0.01; this.snow.visible = p.snow > 0.01; this.mist.visible = p.mist > 0.01;

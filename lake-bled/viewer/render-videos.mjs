@@ -16,9 +16,11 @@ const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('pageerror:', e.message));
 const q = new URLSearchParams({ w: opt.w, h: opt.h }); if (opt.weather) q.set('weather', opt.weather); if (opt.time) q.set('time', opt.time); if (opt.model) q.set('model', opt.model);
 await page.setViewport({ width: +opt.w, height: +opt.h });
-await page.goto('file://' + path.resolve(here, opt.page) + '?' + q, { waitUntil: 'load' });
+// photogrammetry models load over http (python3 -m http.server 8791 at the repo root); v1 works from the file
+const base = opt.model && opt.model !== 'v1' ? 'http://127.0.0.1:8791/lake-bled/explore/index.html' : 'file://' + path.resolve(here, opt.page);
+await page.goto(base + '?' + q, { waitUntil: 'load' });
 await page.waitForFunction('window.ready === true', { timeout: 300000 });
-if (opt.model) await page.waitForFunction('window.modelReady === true', { timeout: 600000 });
+if (opt.model && opt.model !== 'v1') await page.waitForFunction('window.modelReady === true', { timeout: 600000 });
 const all = await page.evaluate(() => window.__FLIGHTS.map((f) => ({ id: f.id, duration: f.duration })));
 for (const f of all.filter((f) => !ids.length || ids.includes(f.id))) {
   const N = Math.round(f.duration / opt.speed * opt.fps);
