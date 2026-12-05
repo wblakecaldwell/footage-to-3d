@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Island and church, modelled from the fly-by</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#b7c6c8;font:13px system-ui,sans-serif}
+canvas{display:block}
+#hud{position:fixed;left:12px;top:12px;background:rgba(20,30,32,.72);color:#eef;padding:10px 12px;border-radius:8px;max-width:340px}
+#hud b{display:block;font-size:14px;margin-bottom:4px}
+#views{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+#views button{background:#2e4a4e;color:#eef;border:0;border-radius:5px;padding:4px 8px;cursor:pointer}
+#views button:hover{background:#3f6a70}
+body.render #hud{display:none}
+</style></head><body>
+<div id="hud"><b>Island and church, modelled from the fly-by</b>Drag to orbit, scroll to zoom, right-drag to pan. Built only from what the drone footage shows.<div id="views"></div></div>
+<script>if(location.search.includes('w='))document.body.classList.add('render')</script>
+<script>/*BUNDLE*/</script>
+</body></html>

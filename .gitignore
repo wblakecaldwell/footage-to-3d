@@ -1,0 +1,8 @@
+# shared across all video projects
+node_modules/
+.DS_Store
+*.mp4
+*.mov
+*/versions/*/out/
+*/versions/*/capture/
+*/tools/objcap/objcap
