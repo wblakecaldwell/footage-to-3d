@@ -4,7 +4,7 @@ Each subdirectory turns one video into a 3D model. The only reference for each m
 
 | Project | Video | Status |
 |---|---|---|
-| [Lake Bled, Slovenia](lake-bled/) | Drone orbit of the island and its church | v001 hand-built three.js model; v002 photogrammetry in progress |
+| [Lake Bled, Slovenia](lake-bled/) | Drone orbit of the island and its church | v1 hand-built three.js model; v2 photogrammetry in progress |
 
 ## Ground rule: the video is the only reference
 
@@ -16,16 +16,16 @@ Every project follows the same loop:
 
 1. **Extract reference frames.** `tools/extract-frames.sh` pulls a still every few seconds into `source/frames/`. For an orbit, that's enough to see every side. Full-resolution crops of key moments are pulled as needed for detail such as windows, roof shapes and trim.
 2. **Read the footage.** Contact sheets of the frames give the overall layout: the outline of the land, where each building sits, which way each roof ridge runs, and what is next to what. Because there's no map, layout is worked out from consistency across viewpoints. A feature seen on the left from one side has to appear on the right from the opposite side.
-3. **Build a version.** Each attempt is a numbered folder, `versions/vNNN-name/`, with its own `model/` source, generated `out/`, a `NOTES.md` (what changed, what is still wrong) and a `version.json` (parent version, date). `tools/new-version.sh name` copies the latest version's model so you can start the next one. Old versions are never edited and can always be rebuilt.
+3. **Build a version.** Each attempt is a numbered folder, `versions/vN/`, with its own `model/` source, generated `out/`, a `NOTES.md` (what changed, what is still wrong) and a `version.json` (name, parent version, date). `tools/new-version.sh name` copies the latest version's model so you can start the next one. Old versions are never edited and can always be rebuilt.
 4. **Render matching viewpoints.** The viewer defines camera presets that match specific moments in the video (for example `lawn_path` matches 2:20). Keep these presets stable from version to version.
-5. **Compare against the footage.** `tools/compare.sh` puts each video frame beside the render from the same preset (`out/compare/*.jpg`, plus a stacked `all_comparisons.jpg`). Mismatches drive the next round of changes, such as a building on the wrong side, a roof turned the wrong way, or a tower too short. Because the presets don't change, you can flip through the compare images of v001, v002 and so on to see progress.
+5. **Compare against the footage.** `tools/compare.sh` puts each video frame beside the render from the same preset (`out/compare/*.jpg`, plus a stacked `all_comparisons.jpg`). Mismatches drive the next round of changes, such as a building on the wrong side, a roof turned the wrong way, or a tower too short. Because the presets don't change, you can flip through the compare images of v1, v2 and so on to see progress.
 
 ### Modelling approaches
 
 | Approach | Used in | How it works | Trade-off |
 |---|---|---|---|
-| **Hand-built procedural model** | lake-bled v001 | Terrain, buildings, trees and water are written as code (three.js geometry) from what the frames show. | Easy to edit and stylise. Detail is limited to what's modelled by hand, and proportions are estimates. |
-| **Photogrammetry** | lake-bled v002 (in progress) | Several hundred full-resolution frames from the orbit go into Apple Object Capture, which reconstructs real geometry and textures from the footage. | Much higher detail with true colours. Water and distant shores reconstruct poorly, so the result gets cropped to the subject and placed in a modelled setting. |
+| **Hand-built procedural model** | lake-bled v1 | Terrain, buildings, trees and water are written as code (three.js geometry) from what the frames show. | Easy to edit and stylise. Detail is limited to what's modelled by hand, and proportions are estimates. |
+| **Photogrammetry** | lake-bled v2 (in progress) | Several hundred full-resolution frames from the orbit go into Apple Object Capture, which reconstructs real geometry and textures from the footage. | Much higher detail with true colours. Water and distant shores reconstruct poorly, so the result gets cropped to the subject and placed in a modelled setting. |
 | Gaussian splatting (option) | — | COLMAP camera poses plus a splat trainer. | Most photoreal fly-throughs, but not a mesh, so harder to edit or export. |
 
 ## Tooling
@@ -50,14 +50,14 @@ Blender and COLMAP aren't required. COLMAP (`brew install colmap`) is the fallba
 ```bash
 cd lake-bled
 tools/build.sh                                  # build, render and compare the latest version
-tools/build.sh versions/v001-first-pass         # rebuild a specific version
+tools/build.sh versions/v1         # rebuild a specific version
 tools/new-version.sh better-trees               # start the next version
-tools/publish.sh versions/v001-first-pass       # copy viewer + previews into the version folder for GitHub Pages
+tools/publish.sh versions/v1       # copy viewer + previews into the version folder for GitHub Pages
 ```
 
 ## Website
 
-GitHub Pages serves the repo root at https://blakecaldwell.net/footage-to-3d/. `index.html` is the landing page. Each published version has a committed `viewer.html` (the self-contained 3D viewer) and `preview/` images, created by `tools/publish.sh`. Commit and push to update the site.
+GitHub Pages serves the repo root at https://blakecaldwell.net/footage-to-3d/. `index.html` is the landing page. Each published version has a committed `index.html` (the self-contained 3D viewer) and `preview/` images, created by `tools/publish.sh`. Commit and push to update the site.
 
 ## Layout
 
@@ -70,7 +70,7 @@ repo/
     ├── source/             the video (not in git) and extracted frames
     ├── tools/              build, render, compare and capture scripts
     └── versions/
-        └── vNNN-name/
+        └── vN/
             ├── NOTES.md
             ├── version.json
             ├── model/      source
@@ -80,4 +80,4 @@ repo/
 
 ### Adding a new video
 
-Create a sibling folder such as `my-video/`, put the video in `my-video/source/`, and copy `tools/` from an existing project. Then update the video path and the preset-to-timestamp list in `tools/compare.sh` and start `versions/v001-…`.
+Create a sibling folder such as `my-video/`, put the video in `my-video/source/`, and copy `tools/` from an existing project. Then update the video path and the preset-to-timestamp list in `tools/compare.sh` and start `versions/v1-…`.

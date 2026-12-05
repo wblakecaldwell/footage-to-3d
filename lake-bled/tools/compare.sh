@@ -3,7 +3,7 @@
 # Usage: tools/compare.sh [version-dir]   (defaults to the latest version)
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-LATEST="$ROOT/versions/$(ls "$ROOT/versions" | grep -E '^v[0-9]{3}-' | sort | tail -1)"
+LATEST="$ROOT/versions/$(ls "$ROOT/versions" | grep -E '^v[0-9]+$' | sort -V | tail -1)"
 V="$(cd "${1:-$LATEST}" && pwd)"
 VIDEO="$ROOT/source/bled-fly-by.mp4"
 R="$V/out/renders"; C="$V/out/compare"
