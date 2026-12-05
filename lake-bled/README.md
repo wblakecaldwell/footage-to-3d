@@ -4,7 +4,7 @@
 
 ### [▶ Fly around the model in your browser](https://blakecaldwell.net/footage-to-3d/lake-bled/explore/)
 
-Seven fly-by tours (or the full tour on a loop), preset camera views and a model switcher. Drag to orbit and scroll to zoom at any time. The original v1 viewer is still at [versions/v1](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/).
+Seven looping fly-by tours (or the full tour) at any speed, weather and time of day, preset camera views, and a switch between the hand-built v1 and the photoreal v2. Drag to orbit and scroll to zoom at any time. The original v1 viewer is still at [versions/v1](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/).
 
 A 3D model of the island and its church in Lake Bled, Slovenia, built only from `source/bled-fly-by.mp4` (a 4 min 52 s drone orbit). No maps, photos or existing models are used.
 
@@ -18,13 +18,15 @@ bled-video/repo/lake-bled/
 │   └── frames/          stills, one every 5 s
 ├── viewer/            shared explorer source: fly-by tours + model switcher (src/flights.js, src/models.js)
 ├── explore/           built explorer page, served on the site (npm run build in viewer/)
+│   └── models/          v2.glb (photogrammetry), v2-backdrop.webp (360° shore), alignment and backdrop geometry
 ├── tools/               scripts shared by all versions
 │   ├── new-version.sh   copy the latest version's model into a new numbered folder
 │   ├── build.sh         build viewer, render presets, export GLB, make comparisons
 │   ├── compare.sh       video frame vs render, side by side
 │   └── extract-frames.sh
 ├── versions/
-│   └── v1/
+│   ├── v1/              hand-built three.js model
+│   └── v2/              photogrammetry: model/prepare (clean + align), model/backdrop (360° shore from the frames)
 │       ├── NOTES.md     what changed, what's still wrong
 │       ├── version.json parent version and date
 │       ├── model/       source (src/scene.js geometry, src/main.js viewer + cameras)
@@ -50,6 +52,7 @@ open versions/vN/out/island-viewer.html
 | Version | Date | Summary |
 |---|---|---|
 | v1 | 2026-12-05 | First Lake Bled, Slovenia model: terrain, church and tower, residence, staircase, quay, shed, trees, lake. Checked against 4 video viewpoints. |
+| v2 | 2026-12-05 | Photoreal: Apple Object Capture on 1072 frames, reconstructed lake removed, auto-aligned to v1 (footprint overlap 0.75), 360° shore backdrop projected from the frames with the solved camera poses. Checked against the same 4 viewpoints. |
 
 ## Explorer (fly-by tours and model switcher)
 
@@ -58,6 +61,7 @@ open versions/vN/out/island-viewer.html
 - **Tours** are defined in `viewer/src/flights.js` as camera paths in the shared Lake Bled frame (metres, Y up, "east" = residence end). Every tour is a closed loop at constant speed: `pos(1)` equals `pos(0)` with the same heading, so picking one tour plays it forever with no seam. To add one, give `loop()` a ring of `[position, lookAt]` keyframes. `node seam-check.mjs` checks every tour's seam against its smoothest frame.
 - **Speed:** the panel's Tour speed chips (or the `-` and `+` keys, or `?speed=2` in the URL) play tours from 0.5× to 3×; the choice is remembered. The glide to a tour's start always runs at normal pace.
 - **Videos:** `node render-videos.mjs` renders each tour as a 1080p, 30 fps MP4 that loops seamlessly (frame i is t = i / N), into `videos/` (not committed; about 10 to 15 MB each). Options: `--w`, `--h`, `--fps`, `--crf`, `--speed` (2 renders a tour in half the time, still a seamless loop), `--time`, `--weather`, `--model`, and tour ids to render only some.
-- **Models** are listed in `viewer/src/models.js`. v1 is built from its own code. A future photoreal model is a `.glb` with a `transform` that aligns it to the shared frame; set `available: true` and it shows up in the switcher, and every tour works with it.
+- **Models** are listed in `viewer/src/models.js`. v1 is built from its own code. v2 is `explore/models/v2.glb`, already aligned to the shared frame, with `photoreal: true` (reflective lake, the texture shown as photographed light and re-tinted by weather; see `viewer/src/photoreal.js`) and a `backdrop` (the 360° shore). How v2 is made is in `versions/v2/NOTES.md`.
+- **Checks:** `node clearance-check.mjs` reports how close every tour gets to each model's surfaces; `node compare-video.mjs v2` puts video frames beside the explorer at the same camera presets (both need `python3 -m http.server 8791` running at the repo root).
 - **Weather and time of day** live in `viewer/src/weather.js` and are two separate settings. Time of day is an hour from 4:30 to 23:30 on a summer sun path; "As filmed" (about 18:54) reproduces the light in the footage. Presets: dawn, morning, midday, as filmed, golden hour, blue hour and night. Weather: clear, mist, overcast, rain and snow. Everything is generated in code: a procedural cloud dome and twilight sky, stars, drifting mist sheets over the water, rain streaks and snowflakes around the camera, snow settling on upward-facing surfaces, wet darkening in rain, lit windows, floodlights and path lamps after dark. Rain, snow, mist and water ripples are driven by a clock that snaps to whole cycles over a tour's length, so rendered videos still loop seamlessly. URL options: `?time=20.15&weather=mist`. `node weather-check.mjs <tour> <t>` renders a times-by-weathers contact sheet into `explore-check/`.
 - **Build:** `cd viewer && npm install && npm run build`. `npm run check` renders six frames of every tour plus the UI into `explore-check/` (not committed) for a quick visual check.

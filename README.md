@@ -4,7 +4,7 @@ Each subdirectory turns one video into a 3D model. The only reference for each m
 
 | Preview | Project | Video | Status | View |
 |---|---|---|---|---|
-| <a href="lake-bled/"><img src="lake-bled/images/v1-thumb.jpg" width="240" alt="Lake Bled, Slovenia: v1 model"></a> | [Lake Bled, Slovenia](lake-bled/) | Drone orbit of the island and its church | v1 hand-built three.js model; v2 photogrammetry in progress | [Fly-by tours in 3D](https://blakecaldwell.net/footage-to-3d/lake-bled/explore/) · [v1 viewer](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/) |
+| <a href="lake-bled/"><img src="lake-bled/images/v1-thumb.jpg" width="240" alt="Lake Bled, Slovenia: v1 model"></a> | [Lake Bled, Slovenia](lake-bled/) | Drone orbit of the island and its church | v1 hand-built three.js model; v2 photoreal photogrammetry with a photo backdrop; 7 looping tours, weather and time of day | [Fly-by tours in 3D](https://blakecaldwell.net/footage-to-3d/lake-bled/explore/) · [v1 viewer](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/) |
 
 ## Ground rule: the video is the only reference
 
@@ -25,7 +25,7 @@ Every project follows the same loop:
 | Approach | Used in | How it works | Trade-off |
 |---|---|---|---|
 | **Hand-built procedural model** | lake-bled v1 | Terrain, buildings, trees and water are written as code (three.js geometry) from what the frames show. | Easy to edit and stylise. Detail is limited to what's modelled by hand, and proportions are estimates. |
-| **Photogrammetry** | lake-bled v2 (in progress) | Several hundred full-resolution frames from the orbit go into Apple Object Capture, which reconstructs real geometry and textures from the footage. | Much higher detail with true colours. Water and distant shores reconstruct poorly, so the result gets cropped to the subject and placed in a modelled setting. |
+| **Photogrammetry** | lake-bled v2 | About a thousand frames from the orbit go into Apple Object Capture, which reconstructs real geometry and textures and solves every frame's camera pose. The reconstructed water is cut away and the model is aligned to v1's frame automatically; the solved poses then project the frames onto a 360° backdrop of the shore. | True colours and real shapes, best from tour distance. Trees and edges are soft up close, and the backdrop is a single cylinder, so the far shore shows some parallax. |
 | Gaussian splatting (option) | — | COLMAP camera poses plus a splat trainer. | Most photoreal fly-throughs, but not a mesh, so harder to edit or export. |
 
 ## Tooling

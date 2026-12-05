@@ -1,0 +1,156 @@
+<!DOCTYPE html><html><body style="margin:0;background:#222">
+<!-- Builds a 360° photo backdrop of the lake shore from the video frames, using the camera poses that
+     Object Capture solved. Run through backdrop.mjs (needs a local web server at the repo root). -->
+<script type="importmap">{"imports":{"three":"/lake-bled/viewer/node_modules/three/build/three.module.js","three/examples/jsm/":"/lake-bled/viewer/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const framesDir = q.get('frames'), posesUrl = q.get('poses'), alignUrl = q.get('align'), glbUrl = q.get('glb');
+const PW = +q.get('pw') || 8192, PH = +q.get('ph') || 1024;           // panorama size
+const R = +q.get('r') || 700, Y0 = -20, Y1 = +q.get('top') || 260;        // cylinder radius and height range (m)
+const CENTER = new THREE.Vector2(5, 0);
+const log = (...a) => console.log(...a);
+const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, antialias: false });
+renderer.setSize(320, 180);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const poses = await (await fetch(posesUrl)).json();
+const align = new THREE.Matrix4().fromArray((await (await fetch(alignUrl)).json()).matrix);
+const S = new THREE.Vector3(); align.decompose(new THREE.Vector3(), new THREE.Quaternion(), S);
+// camera-to-world in the shared frame: RealityKit cameras look down -Z with +Y up
+function camOf(p) {
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(...p.t), new THREE.Quaternion(...p.q), new THREE.Vector3(1, 1, 1));
+  const w = align.clone().multiply(m);
+  const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), sc = new THREE.Vector3(); w.decompose(pos, rot, sc);
+  return { pos, rot };
+}
+const ids = Object.keys(poses).map(Number).sort((a, b) => a - b);
+log('poses', ids.length);
+
+// ---------- 1. calibrate the lens: vertical field of view that best lines the model up with the frames ----------
+const gltf = await new GLTFLoader().loadAsync(glbUrl);
+gltf.scene.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ map: o.material.map }); });
+const calScene = new THREE.Scene(); calScene.background = new THREE.Color(0); calScene.add(gltf.scene);
+const loadImg = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+const small = document.createElement('canvas'); small.width = 320; small.height = 180; const sctx = small.getContext('2d', { willReadFrequently: true });
+const grey = (d) => { const g = new Float32Array(d.length / 4); for (let i = 0; i < g.length; i++) g[i] = 0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]; return g; };
+const calIds = ids.filter((_, i) => i % Math.floor(ids.length / 10) === 5).slice(0, 10);
+const calFrames = [];
+for (const id of calIds) { const im = await loadImg(`${framesDir}/${poses[id].file}`); sctx.drawImage(im, 0, 0, 320, 180); calFrames.push({ id, g: grey(sctx.getImageData(0, 0, 320, 180).data) }); }
+const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 5000);
+function ncc(fov) {
+  let tot = 0;
+  for (const f of calFrames) {
+    const c = camOf(poses[f.id]); cam.position.copy(c.pos); cam.quaternion.copy(c.rot); cam.fov = fov; cam.updateProjectionMatrix();
+    renderer.render(calScene, cam); sctx.drawImage(renderer.domElement, 0, 0); const r = grey(sctx.getImageData(0, 0, 320, 180).data);
+    let n = 0, ma = 0, mb = 0; for (let i = 0; i < r.length; i++) if (r[i] > 3) { n++; ma += r[i]; mb += f.g[i]; }
+    if (n < 200) continue; ma /= n; mb /= n;
+    let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < r.length; i++) if (r[i] > 3) { const a = r[i] - ma, b = f.g[i] - mb; sab += a * b; saa += a * a; sbb += b * b; }
+    tot += sab / Math.sqrt(saa * sbb + 1e-6);
+  }
+  return tot / calFrames.length;
+}
+let bestF = 50, bestS = -2;
+for (let f = 30; f <= 85; f += 1) { const s = ncc(f); if (s > bestS) { bestS = s; bestF = f; } }
+for (let f = bestF - 1; f <= bestF + 1; f += 0.1) { const s = ncc(f); if (s > bestS) { bestS = s; bestF = f; } }
+log('vertical fov', bestF.toFixed(1), 'match', bestS.toFixed(3));
+
+// ---------- 2. project every frame onto a cylinder around the island, blending the best views ----------
+const rt = new THREE.WebGLRenderTarget(PW, PH, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: false });
+const accMat = new THREE.ShaderMaterial({
+  blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true,
+  uniforms: { frame: { value: null }, viewProj: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, R: { value: R }, Y0: { value: Y0 }, Y1: { value: Y1 }, center: { value: CENTER } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `uniform sampler2D frame; uniform mat4 viewProj; uniform vec3 camPos; uniform float R, Y0, Y1; uniform vec2 center; varying vec2 vUv;
+    void main(){
+      float a = vUv.x * 6.28318530718;
+      vec3 P = vec3(center.x + cos(a) * R, mix(Y0, Y1, vUv.y), center.y + sin(a) * R);
+      vec4 c = viewProj * vec4(P, 1.0);
+      if (c.w <= 0.0) discard;
+      vec2 ndc = c.xy / c.w; if (abs(ndc.x) > 0.98 || abs(ndc.y) > 0.98) discard;
+      // skip rays that pass over the island (it would paint the island onto the shore)
+      vec3 d = P - camPos; float tc = clamp(dot(vec3(center.x, 0.0, center.y) - camPos, d) / dot(d, d), 0.0, 1.0);
+      vec3 cp = camPos + d * tc; if (length(cp.xz - center) < 70.0 && cp.y < 40.0) discard;
+      vec3 col = texture2D(frame, ndc * 0.5 + 0.5).rgb;
+      // prefer views from close to the island's centre line (least parallax) and away from frame edges
+      vec3 fromC = normalize(P - vec3(center.x, P.y, center.y)); vec3 ray = normalize(d);
+      float w = (0.02 + pow(max(dot(normalize(vec3(ray.x, 0.0, ray.z)), fromC), 0.0), 6.0)) * smoothstep(0.0, 0.25, 1.0 - max(abs(ndc.x), abs(ndc.y)));
+      gl_FragColor = vec4(col * w, w);
+    }`,
+});
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), accMat); const qs = new THREE.Scene(); qs.add(quad); const qc = new THREE.Camera();
+renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.autoClear = false;
+cam.fov = bestF; cam.updateProjectionMatrix();
+let done = 0;
+for (const id of ids) {
+  const im = await loadImg(`${framesDir}/${poses[id].file}`);
+  const tex = new THREE.Texture(im); tex.needsUpdate = true; tex.colorSpace = THREE.NoColorSpace; tex.flipY = true;
+  const c = camOf(poses[id]); cam.position.copy(c.pos); cam.quaternion.copy(c.rot); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+  accMat.uniforms.frame.value = tex; accMat.uniforms.viewProj.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); accMat.uniforms.camPos.value.copy(c.pos);
+  renderer.render(qs, qc); tex.dispose();
+  if (++done % 100 === 0) log('projected', done);
+}
+const px = new Float32Array(PW * PH * 4); renderer.readRenderTargetPixels(rt, 0, 0, PW, PH, px);
+renderer.setRenderTarget(null);
+
+// ---------- 3. normalise, and make sky and lake transparent so the explorer's own sky and water show ----------
+const out = document.createElement('canvas'); out.width = PW; out.height = PH; const octx = out.getContext('2d'); const img = octx.createImageData(PW, PH);
+const land = new Float32Array(PW * PH), watery = new Uint8Array(PW * PH), wgt = new Float32Array(PW * PH);
+for (let i = 0; i < PW * PH; i++) {
+  const w = px[i * 4 + 3]; const r = w > 1e-4 ? px[i * 4] / w : 0, g = w > 1e-4 ? px[i * 4 + 1] / w : 0, b = w > 1e-4 ? px[i * 4 + 2] / w : 0;
+  const y = PH - 1 - Math.floor(i / PW), x = i % PW, o = (y * PW + x) * 4;       // flip: row 0 = top of the cylinder
+  img.data[o] = r * 255; img.data[o + 1] = g * 255; img.data[o + 2] = b * 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0, luma = 0.3 * r + 0.59 * g + 0.11 * b;
+  const sky = luma > 0.55 && (sat < 0.25 || (b > r && b >= g * 0.95)) ? 1 : 0;
+  const lake = b > r + 0.06 && g > r + 0.03 && sat > 0.25 ? 1 : 0;              // turquoise water
+  land[y * PW + x] = w > 1e-4 && !sky && !lake ? 1 : 0;
+  watery[y * PW + x] = lake || b >= g - 0.02 || luma > 0.62 ? 1 : 0;   // lake, or bright reflections on it
+  wgt[y * PW + x] = w;
+}
+// land is one band per column: from the first land pixel below the sky to the last land above the lake
+const alpha = new Float32Array(PW * PH);
+for (let x = 0; x < PW; x++) {
+  let top = -1, bot = -1, run = 0;
+  for (let y = 0; y < PH; y++) { run = land[y * PW + x] ? run + 1 : 0; if (run >= 6) { top = y - 5; break; } }
+  bot = PH - 1;                                         // keep down to the bottom; the lake band fades out below the waterline (see below)
+  if (top < 0 || bot <= top) continue;
+  for (let y = top; y <= bot; y++) alpha[y * PW + x] = 1;
+}
+// soften the edges a little (vertical blur of the mask)
+for (let x = 0; x < PW; x++) for (let y = 0; y < PH; y++) {
+  let s = 0, c = 0; for (let k = -3; k <= 3; k++) { const yy = y + k; if (yy >= 0 && yy < PH) { s += alpha[yy * PW + x]; c++; } }
+  const yWorld = Y1 - (y + 0.5) / PH * (Y1 - Y0);       // row 0 is the top of the cylinder
+  const fadeLow = Math.min(1, Math.max(0, (yWorld + 4) / 14)); // transparent at the waterline, solid 10 m up: the explorer's lake shows below
+  img.data[(y * PW + x) * 4 + 3] = (s / c) * fadeLow * Math.min(1, wgt[y * PW + x] / 0.008) * 255;
+}
+// fill short stretches with no shore (directions the drone never faced) by cross-fading mirrored neighbours
+{
+  const colLand = new Float32Array(PW); for (let x = 0; x < PW; x++) { let c = 0; for (let y = 0; y < PH; y++) c += img.data[(y * PW + x) * 4 + 3]; colLand[x] = c / 255; }
+  const empty = (x) => colLand[(x + PW) % PW] < 40;
+  let x = 0; while (x < PW && empty(x)) x++;            // start inside land so runs don't wrap mid-way
+  const start = x; let filled = 0;
+  for (let i = 0; i < PW; i++) {
+    const cx = (start + i) % PW; if (!empty(cx)) continue;
+    let j = i; while (j < PW && empty((start + j) % PW)) j++;
+    const L = start + i - 1, Rr = start + j, len = Rr - L;
+    if (len < PW * 0.15 && len > 2) {
+      for (let k = 1; k < len; k++) {
+        const t = Math.min(1, Math.max(0, (k - (len - 60)) / 60)), a = (L - k + 2 * PW) % PW, b = (Rr + (len - k) + 2 * PW) % PW, dst = (L + k) % PW;
+        for (let y = 0; y < PH; y++) for (let c = 0; c < 4; c++) img.data[(y * PW + dst) * 4 + c] = (1 - t) * img.data[(y * PW + a) * 4 + c] + t * img.data[(y * PW + b) * 4 + c];
+      }
+      filled += len - 1;
+    }
+    i = j;
+  }
+  log('filled columns', filled, 'of', PW);
+}
+octx.putImageData(img, 0, 0);
+const blob = await new Promise((res) => out.toBlob(res, 'image/webp', 0.88));
+const buf = new Uint8Array(await blob.arrayBuffer());
+let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+const covered = []; for (let x = 0; x < PW; x += 64) { let any = 0; for (let y = 0; y < PH; y++) if (px[(y * PW + x) * 4 + 3] > 1e-4) any++; covered.push(any); }
+const landCols = []; for (let x = 0; x < PW; x += 64) { let any = 0; for (let y = 0; y < PH; y++) if (alpha[y * PW + x] > 0) any++; landCols.push(any); }
+window.result = { covered: covered.join(' '), landCols: landCols.join(' '), webp: btoa(bin), fov: bestF, match: bestS, R, Y0, Y1, center: CENTER.toArray() };
+window.done = true;
+</script></body></html>

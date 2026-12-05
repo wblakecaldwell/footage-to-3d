@@ -250,6 +250,10 @@ export class Atmosphere {
               float up = smoothstep(0.45, 0.8, normalize(vSnowN).y);
               diffuseColor.rgb *= 1.0 - 0.38 * uWet;
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.98), uSnow * up * 0.92);`)
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+              float upE = smoothstep(0.45, 0.8, normalize(vSnowN).y);
+              totalEmissiveRadiance *= 1.0 - 0.38 * uWet;
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, emissive * vec3(0.93, 0.95, 0.98), uSnow * upE * 0.92);`)
             .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, uWet * 0.7 * smoothstep(0.2, 0.7, normalize(vSnowN).y));');
         };
         m.customProgramCacheKey = () => 'bled-weather';

@@ -27,8 +27,8 @@ for (const id of ids) {
   for (const f of files) fs.unlinkSync(f);
   console.log('checked', id);
 }
-// UI states at a normal window size
-await page.goto(page_, { waitUntil: 'load' });
+// UI states at a normal window size (v1: the photoreal model needs a web server, not file://)
+await page.goto(page_ + '?model=v1', { waitUntil: 'load' });
 await page.waitForFunction('window.ready === true', { timeout: 120000 });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: 'load' }); await page.waitForFunction('window.ready === true');

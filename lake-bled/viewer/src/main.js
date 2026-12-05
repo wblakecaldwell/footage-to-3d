@@ -6,6 +6,7 @@ import { buildWorld } from '../../versions/v1/model/src/scene.js';
 import { FLIGHTS, TOUR_ORDER } from './flights.js';
 import { MODELS } from './models.js';
 import { Atmosphere, TIMES, WEATHERS, FILMED_HOUR } from './weather.js';
+import { createPhotoreal } from './photoreal.js';
 
 const params = new URLSearchParams(location.search);
 const fixedSize = params.get('w');
@@ -43,14 +44,18 @@ scene.add(sun);
 const hemi = new THREE.HemisphereLight(0xcfe3f0, 0x3d5a40, 0.6);
 scene.add(hemi);
 
+const beforeWorld = new Set(scene.children);
 const v1Island = buildWorld(scene); // adds lake + surrounding hills, returns the v1 island group
 const lake = scene.getObjectByName('lake');
+const v1Surroundings = scene.children.filter((o) => !beforeWorld.has(o) && o !== lake && o !== v1Island);
 
 // ---------- weather and time of day ----------
 const atmos = new Atmosphere({ renderer, scene, sky, sun, hemi, lake, pmrem });
 atmos.adopt(v1Island);
 scene.children.forEach((o) => { if (o !== v1Island && o !== lake && o.isObject3D) atmos.adopt(o, { windows: false }); });
 const clampHour = (h) => Math.min(23.5, Math.max(4.5, h));
+const photoreal = createPhotoreal({ scene, atmos, renderer });
+atmos.onApply = (p) => photoreal.apply(p);
 atmos.set({ hour: clampHour(+params.get('time') || FILMED_HOUR), weather: WEATHERS.some((w) => w.id === params.get('weather')) ? params.get('weather') : 'clear' }, true);
 
 const camera = new THREE.PerspectiveCamera(45, W / H, 0.5, 20000);
@@ -67,18 +72,24 @@ async function setModel(id) {
   if (!m || !m.available) return;
   if (m.kind === 'gltf' && !modelGroups[id]) {
     setStatus(`Loading ${m.label}…`);
-    const gltf = await loader.loadAsync(m.url, (e) => e.total && setStatus(`Loading ${m.label}… ${Math.round(100 * e.loaded / e.total)}%`));
+    let gltf;
+    try { gltf = await loader.loadAsync(m.url, (e) => e.total && setStatus(`Loading ${m.label}… ${Math.round(100 * e.loaded / e.total)}%`)); }
+    catch (err) { setStatus(`Couldn't load ${m.label} (${err.message}).`); return; }
     const g = gltf.scene; const tr = m.transform || {};
     if (tr.position) g.position.fromArray(tr.position);
     if (tr.rotationY) g.rotation.y = tr.rotationY;
     if (tr.scale) g.scale.setScalar(tr.scale);
     g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
-    atmos.adopt(g, { windows: false });
+    if (m.photoreal) photoreal.adoptModel(g); else atmos.adopt(g, { windows: false });
+    if (m.backdrop) { const b = await photoreal.addBackdrop(m.backdrop); scene.add(b); m.backdropMesh = b; }
     scene.add(g); modelGroups[id] = g;
     if (m.onLoad) m.onLoad(g, { scene, atmos, THREE });
     setStatus('');
   }
   for (const [k, g] of Object.entries(modelGroups)) g.visible = k === id;
+  lake.visible = !m.photoreal; photoreal.setActive(!!m.photoreal);
+  for (const o of v1Surroundings) o.visible = !m.backdropMesh;
+  for (const x of MODELS) if (x.backdropMesh) x.backdropMesh.visible = x.id === id;
   currentModel = id;
   renderModelList();
   window.modelReady = true;
@@ -259,11 +270,11 @@ let last = performance.now() / 1000;
 function loop() {
   const now = performance.now() / 1000;
   if (play) stepMove(Math.min(0.1, now - last)); else controls.update();
-  atmos.setTime(now); atmos.update(Math.min(0.1, now - last), camera); last = now;
+  atmos.setTime(now); atmos.update(Math.min(0.1, now - last), camera); photoreal.update(); last = now;
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
-const startModel = params.get('model');
+const startModel = params.get('model') || (fixedSize ? '' : 'v2'); // the photoreal model by default; v1 shows while it loads
 if (startModel) setModel(startModel);
 if (params.get('tour') === 'all') startTour();
 else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.get('tour')));
@@ -274,10 +285,25 @@ loop();
 window.__pose = (id, t, time = 0, spd = 1) => {
   stopMove(); const f = byId(id); const p = flightPose(f, t);
   camera.position.copy(p.pos); camera.lookAt(p.look); look.copy(p.look);
-  atmos.setTime(t * f.duration / spd, f.duration / spd); atmos.update(0, camera);
+  atmos.setTime(t * f.duration / spd, f.duration / spd); atmos.update(0, camera); photoreal.update();
   renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
 };
 window.__flights = FLIGHTS.map((f) => f.id);
 window.__FLIGHTS = FLIGHTS;
+// clearance of a flight above (or beside) the visible model: smallest distance from the camera to any surface
+window.__view = (id) => {
+  stopMove(); const v = VIEWS.find((x) => x.id === id); camera.position.fromArray(v.pos); look.fromArray(v.look); camera.lookAt(look);
+  atmos.update(0, camera); photoreal.update(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
+};
+window.__height = (x, z) => { const r = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0)); const h = r.intersectObject(modelGroups[currentModel], true)[0]; return h ? h.point.y : 0; };
+window.__clearance = (id, samples = 600) => {
+  const f = byId(id), ray = new THREE.Raycaster(), dirs = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].map((d) => new THREE.Vector3(...d));
+  const targets = [modelGroups[currentModel]]; let worst = { d: 1e9 };
+  for (let i = 0; i < samples; i++) {
+    const t = i / samples, p = f.pos(t);
+    for (const d of dirs) { ray.set(p, d); ray.far = 60; const h = ray.intersectObjects(targets, true)[0]; if (h && h.distance < worst.d) worst = { d: h.distance, t, p: p.toArray().map((v) => +v.toFixed(1)) }; }
+  }
+  return worst;
+};
 window.__atmos = (o) => { atmos.set(o, true); atmos.update(0, camera); renderAtmosUI(); };
 window.ready = true;

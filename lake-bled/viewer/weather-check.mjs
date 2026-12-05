@@ -12,7 +12,7 @@ const browser = await puppeteer.launch({ executablePath: '/Applications/Google C
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('pageerror:', e.message)); page.on('console', (m) => m.type() === 'error' && console.log('console:', m.text()));
 await page.setViewport({ width: 960, height: 540 });
-await page.goto('file://' + path.join(here, '../explore/index.html') + '?w=960&h=540' + (model ? '&model=' + model : ''), { waitUntil: 'load' });
+await page.goto((model ? 'http://127.0.0.1:8791/lake-bled/explore/index.html' : 'file://' + path.join(here, '../explore/index.html')) + '?w=960&h=540' + (model ? '&model=' + model : ''), { waitUntil: 'load' });
 await page.waitForFunction('window.ready === true', { timeout: 120000 });
 if (model) await page.waitForFunction('window.modelReady === true', { timeout: 600000 });
 const hours = [5.6, 8, 13, 18.9, 20.15, 21.05, 23];
