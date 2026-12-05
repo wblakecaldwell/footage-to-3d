@@ -14,7 +14,7 @@ await page.setViewport({ width: 1280, height: 720 });
 await page.goto(page_ + '?w=1280&h=720', { waitUntil: 'load' });
 await page.waitForFunction('window.ready === true', { timeout: 120000 });
 const ids = await page.evaluate(() => window.__flights);
-const T = [0, 0.2, 0.4, 0.6, 0.8, 1];
+const T = [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6];
 for (const id of ids) {
   const files = [];
   for (const t of T) {

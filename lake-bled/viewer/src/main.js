@@ -125,11 +125,13 @@ function stepMove(now) {
     progress.style.width = '0';
   } else {
     const raw = (el - trans) / f.duration;
-    const t = f.linear ? Math.min(1, raw) : ease(raw);
+    // flights are closed loops at constant speed: a single flight repeats with no seam
+    const loopForever = !f.static && !play.queue;
+    const t = f.static ? 1 : loopForever ? raw - Math.floor(raw) : Math.min(1, raw);
     const p = flightPose(f, t);
     camera.position.copy(p.pos); look.copy(p.look);
-    progress.style.width = `${Math.min(100, raw * 100)}%`;
-    if (raw >= 1) {
+    progress.style.width = `${(loopForever ? t : Math.min(1, raw)) * 100}%`;
+    if (raw >= 1 && !loopForever) {
       if (play.queue && play.queue.length) {
         const [next, ...rest] = play.queue;
         startMove(next, { queue: rest.length ? rest : (play.tour ? tourQueue() : null), tour: play.tour });
@@ -142,7 +144,6 @@ function stepMove(now) {
 }
 
 const byId = (id) => FLIGHTS.find((f) => f.id === id);
-for (const id of ['grand_orbit', 'figure_eight', 'lake_panorama']) byId(id).linear = true;
 const tourQueue = () => TOUR_ORDER.map(byId);
 function startTour() { const [first, ...rest] = tourQueue(); startMove(first, { queue: rest, tour: true }); }
 
@@ -230,10 +231,11 @@ else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.g
 loop();
 
 // hooks for headless checks: pose the camera at time t (0..1) of a flight and render one frame
-window.__pose = (id, t) => {
+window.__pose = (id, t, time = 0) => { // time: seconds into a clip (used by animated scenery)
   stopMove(); const f = byId(id); const p = flightPose(f, t);
   camera.position.copy(p.pos); camera.lookAt(p.look); look.copy(p.look);
   renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
 };
 window.__flights = FLIGHTS.map((f) => f.id);
+window.__FLIGHTS = FLIGHTS;
 window.ready = true;

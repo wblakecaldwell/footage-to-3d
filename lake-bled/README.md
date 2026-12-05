@@ -55,6 +55,7 @@ open versions/vN/out/island-viewer.html
 
 `viewer/` builds one page, `explore/index.html`, that works for every model version:
 
-- **Tours** are defined in `viewer/src/flights.js` as camera paths in the shared Lake Bled frame (metres, Y up, "east" = residence end). To add one, append an entry with `pos(t)` and `look(t)` for t from 0 to 1.
+- **Tours** are defined in `viewer/src/flights.js` as camera paths in the shared Lake Bled frame (metres, Y up, "east" = residence end). Every tour is a closed loop at constant speed: `pos(1)` equals `pos(0)` with the same heading, so picking one tour plays it forever with no seam. To add one, give `loop()` a ring of `[position, lookAt]` keyframes. `node seam-check.mjs` checks every tour's seam against its smoothest frame.
+- **Videos:** `node render-videos.mjs` renders each tour as a 1080p, 30 fps MP4 that loops seamlessly (frame i is t = i / N), into `videos/` (not committed; about 10 to 15 MB each). Options: `--w`, `--h`, `--fps`, `--crf`, and tour ids to render only some.
 - **Models** are listed in `viewer/src/models.js`. v1 is built from its own code. A future photoreal model is a `.glb` with a `transform` that aligns it to the shared frame; set `available: true` and it shows up in the switcher, and every tour works with it.
 - **Build:** `cd viewer && npm install && npm run build`. `npm run check` renders six frames of every tour plus the UI into `explore-check/` (not committed) for a quick visual check.
