@@ -1,0 +1,8 @@
+{
+  "name": "lake-bled-viewer",
+  "private": true,
+  "description": "Shared Lake Bled explorer: model switcher and fly-by tours",
+  "scripts": { "build": "node build.mjs", "check": "node render-check.mjs" },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "esbuild": "^0.28.2", "puppeteer-core": "^24.0.0" }
+}

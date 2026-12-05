@@ -1,0 +1,239 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { buildWorld } from '../../versions/v1/model/src/scene.js';
+import { FLIGHTS, TOUR_ORDER } from './flights.js';
+import { MODELS } from './models.js';
+
+const params = new URLSearchParams(location.search);
+const fixedSize = params.get('w');
+const W = +params.get('w') || innerWidth, H = +params.get('h') || innerHeight;
+
+// ---------- renderer and environment (same look as v1) ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: !!fixedSize });
+renderer.setPixelRatio(fixedSize ? 1 : Math.min(2, devicePixelRatio));
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.75;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('stage').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xc3cfd0, 250, 2200);
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(70), THREE.MathUtils.degToRad(215));
+const sky = new Sky(); sky.scale.setScalar(10000);
+const u = sky.material.uniforms;
+u.turbidity.value = 6; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.85;
+u.sunPosition.value.copy(sunDir);
+scene.add(sky);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene(); envScene.add(sky.clone());
+scene.environment = pmrem.fromScene(envScene, 0, 0.1, 20000).texture;
+scene.environmentIntensity = 0.55;
+const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
+sun.position.copy(sunDir).multiplyScalar(200);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
+sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.3;
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xcfe3f0, 0x3d5a40, 0.6));
+
+const v1Island = buildWorld(scene); // adds lake + surrounding hills, returns the v1 island group
+
+const camera = new THREE.PerspectiveCamera(45, W / H, 0.5, 20000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 12; controls.maxDistance = 900;
+camera.position.set(-110, 62, 88); controls.target.set(2, 12, 0); controls.update();
+
+// ---------- models ----------
+const modelGroups = { v1: v1Island };
+let currentModel = 'v1';
+const loader = new GLTFLoader();
+async function setModel(id) {
+  const m = MODELS.find((x) => x.id === id);
+  if (!m || !m.available) return;
+  if (m.kind === 'gltf' && !modelGroups[id]) {
+    setStatus(`Loading ${m.label}…`);
+    const gltf = await loader.loadAsync(m.url, (e) => e.total && setStatus(`Loading ${m.label}… ${Math.round(100 * e.loaded / e.total)}%`));
+    const g = gltf.scene; const tr = m.transform || {};
+    if (tr.position) g.position.fromArray(tr.position);
+    if (tr.rotationY) g.rotation.y = tr.rotationY;
+    if (tr.scale) g.scale.setScalar(tr.scale);
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+    scene.add(g); modelGroups[id] = g;
+    setStatus('');
+  }
+  for (const [k, g] of Object.entries(modelGroups)) g.visible = k === id;
+  currentModel = id;
+  renderModelList();
+}
+
+// ---------- camera moves: tours, presets, transitions ----------
+const VIEWS = [
+  { id: 'hero', label: 'Overview', pos: [-110, 62, 88], look: [2, 12, 0] },
+  { id: 'quay_side', label: 'Quay', pos: [-100, 62, -85], look: [-6, 10, 2] },
+  { id: 'residence', label: 'Residence', pos: [92, 62, 82], look: [4, 12, 0] },
+  { id: 'along_axis', label: 'Along the island', pos: [95, 55, 6], look: [2, 16, -2] },
+  { id: 'tower_close', label: 'Tower', pos: [-58, 46, -66], look: [6, 22, -6] },
+  { id: 'top_down', label: 'From above', pos: [0, 260, 1], look: [0, 0, 0] },
+];
+const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, t)));
+let play = null;        // { flight, start, from: {pos, look}, trans, queue }
+const look = controls.target; // current look-at point, shared with OrbitControls
+
+function flightPose(f, t) { return { pos: f.pos(t), look: f.look(t) }; }
+
+function startMove(target, { queue = null, tour = false } = {}) {
+  // target: a flight object, or a static view { pos, look }
+  const f = target.pos instanceof Function ? target : {
+    id: target.id, label: target.label, duration: 0.001, static: true,
+    pos: () => new THREE.Vector3(...target.pos), look: () => new THREE.Vector3(...target.look),
+  };
+  const p0 = flightPose(f, 0);
+  const dist = camera.position.distanceTo(p0.pos);
+  play = {
+    flight: f, queue, tour,
+    from: { pos: camera.position.clone(), look: look.clone() },
+    trans: Math.min(5, Math.max(1.2, dist / 70)), // seconds to glide to the start of the move
+    start: performance.now() / 1000,
+  };
+  controls.enabled = false;
+  document.body.classList.add('flying');
+  renderTourList();
+}
+
+function stopMove() {
+  if (!play) return;
+  play = null; controls.enabled = true;
+  document.body.classList.remove('flying');
+  progress.style.width = '0'; caption.textContent = '';
+  renderTourList();
+}
+
+function stepMove(now) {
+  if (!play) return;
+  const { flight: f, from, trans } = play;
+  const el = now - play.start;
+  if (el < trans) {
+    const k = ease(el / trans);
+    const p0 = flightPose(f, 0);
+    camera.position.copy(from.pos).lerp(p0.pos, k);
+    look.copy(from.look).lerp(p0.look, k);
+    progress.style.width = '0';
+  } else {
+    const raw = (el - trans) / f.duration;
+    const t = f.linear ? Math.min(1, raw) : ease(raw);
+    const p = flightPose(f, t);
+    camera.position.copy(p.pos); look.copy(p.look);
+    progress.style.width = `${Math.min(100, raw * 100)}%`;
+    if (raw >= 1) {
+      if (play.queue && play.queue.length) {
+        const [next, ...rest] = play.queue;
+        startMove(next, { queue: rest.length ? rest : (play.tour ? tourQueue() : null), tour: play.tour });
+      } else { stopMove(); }
+      return;
+    }
+  }
+  caption.textContent = f.static ? '' : f.label;
+  camera.lookAt(look);
+}
+
+const byId = (id) => FLIGHTS.find((f) => f.id === id);
+for (const id of ['grand_orbit', 'figure_eight', 'lake_panorama']) byId(id).linear = true;
+const tourQueue = () => TOUR_ORDER.map(byId);
+function startTour() { const [first, ...rest] = tourQueue(); startMove(first, { queue: rest, tour: true }); }
+
+// stop a tour the moment the visitor takes control
+for (const ev of ['pointerdown', 'wheel', 'touchstart']) renderer.domElement.addEventListener(ev, () => stopMove(), { passive: true });
+
+// ---------- panel UI ----------
+const panel = document.getElementById('panel');
+const toggle = document.getElementById('toggle');
+const tourList = document.getElementById('tours');
+const viewList = document.getElementById('views');
+const modelList = document.getElementById('models');
+const status = document.getElementById('status');
+const progress = document.getElementById('progress-bar');
+const caption = document.getElementById('caption');
+const setStatus = (s) => { status.textContent = s; };
+
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } } };
+function setPanel(open) {
+  document.body.classList.toggle('panel-closed', !open);
+  toggle.setAttribute('aria-expanded', String(open));
+  store.set('bled-panel', open ? 'open' : 'closed');
+}
+setPanel(store.get('bled-panel') !== 'closed' && !params.has('w'));
+toggle.addEventListener('click', () => setPanel(document.body.classList.contains('panel-closed')));
+document.getElementById('close').addEventListener('click', () => setPanel(false));
+
+function button(label, cls, onClick, title = '') {
+  const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label;
+  if (title) b.title = title; b.addEventListener('click', onClick); return b;
+}
+function renderTourList() {
+  tourList.replaceChildren();
+  const touring = play && play.tour;
+  tourList.appendChild(button(touring ? 'Stop tour' : 'Play full tour', 'tour primary', () => (touring ? stopMove() : startTour()),
+    'Plays every flight in a loop (T)'));
+  FLIGHTS.forEach((f, i) => {
+    const active = play && play.flight.id === f.id;
+    const b = button(`${i + 1}  ${f.label}`, `tour${active ? ' active' : ''}`, () => (active ? stopMove() : startMove(f)), f.blurb);
+    tourList.appendChild(b);
+  });
+}
+function renderViewList() {
+  viewList.replaceChildren(...VIEWS.map((v) => button(v.label, 'chip', () => startMove(v))));
+}
+function renderModelList() {
+  modelList.replaceChildren(...MODELS.map((m) => {
+    const b = button('', `model${m.id === currentModel ? ' active' : ''}`, () => setModel(m.id));
+    b.disabled = !m.available;
+    const t = document.createElement('span'); t.className = 'model-name'; t.textContent = m.label;
+    const n = document.createElement('span'); n.className = 'model-note'; n.textContent = m.note;
+    b.append(t, n); b.setAttribute('aria-pressed', String(m.id === currentModel));
+    return b;
+  }));
+}
+renderTourList(); renderViewList(); renderModelList();
+
+addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input,select,textarea')) return;
+  if (e.key === 'h' || e.key === 'H') setPanel(document.body.classList.contains('panel-closed'));
+  else if (e.key === 'Escape') stopMove();
+  else if (e.key === 't' || e.key === 'T') (play && play.tour ? stopMove() : startTour());
+  else if (/^[1-9]$/.test(e.key) && FLIGHTS[+e.key - 1]) startMove(FLIGHTS[+e.key - 1]);
+});
+
+// while flying, the panel dims; moving the mouse brings it back for a moment
+let wakeTimer = 0;
+addEventListener('pointermove', () => { document.body.classList.add('awake'); clearTimeout(wakeTimer); wakeTimer = setTimeout(() => document.body.classList.remove('awake'), 2200); });
+
+// ---------- loop ----------
+addEventListener('resize', () => {
+  if (fixedSize) return;
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+});
+function loop() {
+  const now = performance.now() / 1000;
+  if (play) stepMove(now); else controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+const startModel = params.get('model');
+if (startModel) setModel(startModel);
+if (params.get('tour') === 'all') startTour();
+else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.get('tour')));
+loop();
+
+// hooks for headless checks: pose the camera at time t (0..1) of a flight and render one frame
+window.__pose = (id, t) => {
+  stopMove(); const f = byId(id); const p = flightPose(f, t);
+  camera.position.copy(p.pos); camera.lookAt(p.look); look.copy(p.look);
+  renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.85);
+};
+window.__flights = FLIGHTS.map((f) => f.id);
+window.ready = true;

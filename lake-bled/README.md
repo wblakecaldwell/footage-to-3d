@@ -2,9 +2,9 @@
 
 [![Lake Bled, Slovenia: v1 model of the island and its church](images/v1-hero.jpg)](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/)
 
-### [▶ View the 3D model in your browser](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/)
+### [▶ Fly around the model in your browser](https://blakecaldwell.net/footage-to-3d/lake-bled/explore/)
 
-Drag to orbit, scroll to zoom, or jump between the preset camera views.
+Seven fly-by tours (or the full tour on a loop), preset camera views and a model switcher. Drag to orbit and scroll to zoom at any time. The original v1 viewer is still at [versions/v1](https://blakecaldwell.net/footage-to-3d/lake-bled/versions/v1/).
 
 A 3D model of the island and its church in Lake Bled, Slovenia, built only from `source/bled-fly-by.mp4` (a 4 min 52 s drone orbit). No maps, photos or existing models are used.
 
@@ -16,6 +16,8 @@ bled-video/repo/lake-bled/
 ├── source/              shared inputs, never edited
 │   ├── bled-fly-by.mp4  (not in git)
 │   └── frames/          stills, one every 5 s
+├── viewer/            shared explorer source: fly-by tours + model switcher (src/flights.js, src/models.js)
+├── explore/           built explorer page, served on the site (npm run build in viewer/)
 ├── tools/               scripts shared by all versions
 │   ├── new-version.sh   copy the latest version's model into a new numbered folder
 │   ├── build.sh         build viewer, render presets, export GLB, make comparisons
@@ -48,3 +50,11 @@ open versions/vN/out/island-viewer.html
 | Version | Date | Summary |
 |---|---|---|
 | v1 | 2026-12-05 | First Lake Bled, Slovenia model: terrain, church and tower, residence, staircase, quay, shed, trees, lake. Checked against 4 video viewpoints. |
+
+## Explorer (fly-by tours and model switcher)
+
+`viewer/` builds one page, `explore/index.html`, that works for every model version:
+
+- **Tours** are defined in `viewer/src/flights.js` as camera paths in the shared Lake Bled frame (metres, Y up, "east" = residence end). To add one, append an entry with `pos(t)` and `look(t)` for t from 0 to 1.
+- **Models** are listed in `viewer/src/models.js`. v1 is built from its own code. A future photoreal model is a `.glb` with a `transform` that aligns it to the shared frame; set `available: true` and it shows up in the switcher, and every tour works with it.
+- **Build:** `cd viewer && npm install && npm run build`. `npm run check` renders six frames of every tour plus the UI into `explore-check/` (not committed) for a quick visual check.

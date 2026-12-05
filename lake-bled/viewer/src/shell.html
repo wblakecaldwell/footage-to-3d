@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--HEAD-->
+<style>
+/* Explorer chrome: a quiet glass panel that folds into one button, and a caption bar for tours. */
+:root{--glass:rgba(14,26,28,.72);--line:rgba(255,255,255,.12);--ink:#eef4f4;--muted:#a9bcbe;--accent:#4fc1c6;--accent-ink:#06191b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#b7c6c8;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
+#stage canvas{display:block}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#toggle{position:fixed;left:14px;top:14px;z-index:3;height:44px;padding:0 14px 0 12px;display:flex;align-items:center;gap:9px;
+  border:1px solid var(--line);border-radius:12px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-weight:600;transition:opacity .4s}
+#toggle svg{width:18px;height:18px}
+body:not(.panel-closed) #toggle{opacity:0;pointer-events:none}
+
+#panel{position:fixed;left:14px;top:14px;z-index:2;width:min(300px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;
+  padding:14px 14px 12px;border:1px solid var(--line);border-radius:14px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  transition:opacity .45s, transform .35s}
+body.panel-closed #panel{opacity:0 !important;transform:translateX(-12px);pointer-events:none}
+body.flying:not(.awake) #panel{opacity:.18}
+body.flying:not(.awake) #panel:hover{opacity:1}
+.head{display:flex;align-items:start;justify-content:space-between;gap:8px}
+h1{font-size:16px;line-height:1.2;margin:2px 0 2px}
+.sub{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+#close{flex:none;width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;display:grid;place-items:center}
+#close svg{width:14px;height:14px}
+h2{font-size:11.5px;font-weight:600;color:var(--muted);margin:14px 0 6px;letter-spacing:.02em}
+.tour{display:block;width:100%;text-align:left;padding:6px 10px;margin:0 0 3px;border-radius:9px;border:1px solid transparent;background:rgba(255,255,255,.06)}
+.tour:hover{background:rgba(255,255,255,.12)}
+.tour.active{border-color:var(--accent);background:rgba(79,193,198,.16)}
+.tour.primary{background:var(--accent);color:var(--accent-ink);font-weight:700;text-align:center;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:13px}
+.chip:hover{background:rgba(255,255,255,.1)}
+.model{display:block;width:100%;text-align:left;padding:8px 10px;margin:0 0 5px;border-radius:9px;border:1px solid var(--line);background:transparent}
+.model.active{border-color:var(--accent);background:rgba(79,193,198,.14)}
+.model:disabled{opacity:.45;cursor:default}
+.model-name{display:block;font-weight:600}
+.model-note{display:block;font-size:12px;color:var(--muted)}
+.keys{color:var(--muted);font-size:12px;margin:12px 0 0}
+kbd{font:600 11px system-ui;padding:1px 5px;border:1px solid var(--line);border-radius:4px}
+#status{font-size:12px;color:var(--accent);min-height:0}
+
+#hud{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:1;width:min(420px,70vw);text-align:center;pointer-events:none;transition:opacity .5s;opacity:0}
+body.flying #hud{opacity:1}
+#caption{font-size:15px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.55);margin-bottom:7px}
+#progress{height:3px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden}
+#progress-bar{height:100%;width:0;background:#fff}
+body.render #toggle, body.render #panel, body.render #hud{display:none}
+@media (prefers-reduced-motion:reduce){#panel,#toggle,#hud{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<button id="toggle" type="button" aria-controls="panel" aria-expanded="false" title="Show tours and models (H)">
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+  Tours
+</button>
+
+<aside id="panel" aria-label="Tours and models">
+  <div class="head">
+    <div>
+      <h1>Lake Bled, Slovenia</h1>
+      <p class="sub">Built from one drone video, nothing else. Drag to orbit, scroll to zoom.</p>
+    </div>
+    <button id="close" type="button" title="Hide panel (H)" aria-label="Hide panel">
+      <svg viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg>
+    </button>
+  </div>
+  <h2>Fly-by tours</h2>
+  <div id="tours"></div>
+  <h2>Camera views</h2>
+  <div id="views" class="chips"></div>
+  <h2>Model</h2>
+  <div id="models"></div>
+  <div id="status" role="status"></div>
+  <p class="keys"><kbd>1</kbd>–<kbd>7</kbd> tours, <kbd>T</kbd> full tour, <kbd>Esc</kbd> stop, <kbd>H</kbd> hide this panel. Dragging stops a tour.</p>
+</aside>
+
+<div id="hud" aria-live="polite"><div id="caption"></div><div id="progress"><div id="progress-bar"></div></div></div>
+
+<script>if(location.search.includes('w='))document.body.classList.add('render')</script>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
