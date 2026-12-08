@@ -6,7 +6,7 @@
 <!--HEAD-->
 <style>
 /* Explorer chrome: a quiet glass panel that folds into one button, and a caption bar for tours. */
-:root{--glass:rgba(14,26,28,.72);--line:rgba(255,255,255,.12);--ink:#eef4f4;--muted:#a9bcbe;--accent:#4fc1c6;--accent-ink:#06191b}
+:root{color-scheme:dark;--glass:rgba(14,26,28,.72);--line:rgba(255,255,255,.12);--ink:#eef4f4;--muted:#a9bcbe;--accent:#4fc1c6;--accent-ink:#06191b}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#b7c6c8;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
 #stage canvas{display:block}
@@ -22,13 +22,36 @@ body:not(.panel-closed) #toggle{opacity:0;pointer-events:none}
   padding:14px 14px 12px;border:1px solid var(--line);border-radius:14px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
   transition:opacity .45s, transform .35s}
 body.panel-closed #panel{opacity:0 !important;transform:translateX(-12px);pointer-events:none}
-body.flying:not(.awake) #panel{opacity:.18}
-body.flying:not(.awake) #panel:hover{opacity:1}
+body.flying:not(.awake):not(.sharing) #panel{opacity:.18}
+body.flying:not(.awake):not(.sharing) #panel:hover{opacity:1}
 .head{display:flex;align-items:start;justify-content:space-between;gap:8px}
 h1{font-size:16px;line-height:1.2;margin:2px 0 2px}
 .sub{color:var(--muted);font-size:12.5px;margin:0 0 10px}
-#close{flex:none;width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;display:grid;place-items:center}
-#close svg{width:14px;height:14px}
+#close,.icon-btn{flex:none;width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;display:grid;place-items:center}
+#close:hover,.icon-btn:hover{background:rgba(255,255,255,.1)}
+#close svg,.icon-btn svg{width:14px;height:14px}
+.head-actions{display:flex;gap:6px;flex:none}
+.share-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.share-head h1{margin:0}
+.back-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 9px 5px 7px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:13px;font-weight:600}
+.back-btn:hover{background:rgba(255,255,255,.1)}
+.back-btn svg{width:13px;height:13px}
+.field{width:100%;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:rgba(6,16,18,.65);color:var(--ink);font:inherit;font-size:13px}
+.field:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.seg{display:grid;grid-template-columns:1fr 1fr auto;gap:3px;padding:3px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--line);margin-bottom:8px}
+.seg button{padding:6px 8px;border-radius:7px;border:0;background:transparent;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:rgba(79,193,198,.2);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(79,193,198,.5)}
+#share-cam-note{margin:4px 0 0}
+.check{display:flex;align-items:center;gap:8px;margin:12px 0 10px;font-size:13px;color:var(--ink);cursor:pointer;user-select:none}
+.check input{accent-color:var(--accent);width:15px;height:15px;margin:0;cursor:pointer}
+#share-url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--muted);margin-bottom:8px}
+.share-actions{display:flex;gap:6px}
+.share-actions .primary{flex:1;margin:0}
+.btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 11px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.btn-ghost:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.25)}
+.btn-ghost svg{width:13px;height:13px}
+#panel-share[hidden],#panel-main[hidden],#share-speed-row[hidden],#share-picks[hidden],#share-cam-note[hidden]{display:none}
 h2{font-size:11.5px;font-weight:600;color:var(--muted);margin:14px 0 6px;letter-spacing:.02em}
 .tour{display:block;width:100%;text-align:left;padding:6px 10px;margin:0 0 3px;border-radius:9px;border:1px solid transparent;background:rgba(255,255,255,.06)}
 .tour:hover{background:rgba(255,255,255,.12)}
@@ -38,13 +61,8 @@ h2{font-size:11.5px;font-weight:600;color:var(--muted);margin:14px 0 6px;letter-
 .chip{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:13px}
 .chip:hover{background:rgba(255,255,255,.1)}
 .chip.on{border-color:var(--accent);background:rgba(79,193,198,.16)}
-#time{width:100%;margin:2px 0 8px;accent-color:var(--accent)}
-#time-label{color:var(--ink);font-weight:600;margin-left:4px}
-.model{display:block;width:100%;text-align:left;padding:8px 10px;margin:0 0 5px;border-radius:9px;border:1px solid var(--line);background:transparent}
-.model.active{border-color:var(--accent);background:rgba(79,193,198,.14)}
-.model:disabled{opacity:.45;cursor:default}
-.model-name{display:block;font-weight:600}
-.model-note{display:block;font-size:12px;color:var(--muted)}
+#time,#share-time{width:100%;margin:2px 0 8px;accent-color:var(--accent)}
+#time-label,#share-time-label{color:var(--ink);font-weight:600;margin-left:4px}
 .keys{color:var(--muted);font-size:12px;margin:12px 0 0}
 kbd{font:600 11px system-ui;padding:1px 5px;border:1px solid var(--line);border-radius:4px}
 #status{font-size:12px;color:var(--accent);min-height:0}
@@ -61,36 +79,81 @@ body.render #toggle, body.render #panel, body.render #hud{display:none}
 <body>
 <div id="stage"></div>
 
-<button id="toggle" type="button" aria-controls="panel" aria-expanded="false" title="Show tours and models (H)">
+<button id="toggle" type="button" aria-controls="panel" aria-expanded="false" title="Show tours (H)">
   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
   Tours
 </button>
 
-<aside id="panel" aria-label="Tours and models">
-  <div class="head">
-    <div>
-      <h1>Lake Bled, Slovenia</h1>
-      <p class="sub">Built from one drone video, nothing else. Drag to orbit, scroll to zoom.</p>
+<aside id="panel" aria-label="Tours">
+  <div id="panel-main">
+    <div class="head">
+      <div>
+        <h1>Lake Bled, Slovenia</h1>
+        <p class="sub">Built from one drone video, nothing else. Drag to orbit, scroll to zoom.</p>
+      </div>
+      <div class="head-actions">
+        <button id="share-btn" class="icon-btn" type="button" title="Share a link" aria-label="Share a link">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M5 5l3-3 3 3M3 10v3a1 1 0 001 1h8a1 1 0 001-1v-3"/></svg>
+        </button>
+        <button id="close" type="button" title="Hide panel (H)" aria-label="Hide panel">
+          <svg viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg>
+        </button>
+      </div>
     </div>
-    <button id="close" type="button" title="Hide panel (H)" aria-label="Hide panel">
-      <svg viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg>
-    </button>
+    <h2>Fly-by tours</h2>
+    <div id="tours"></div>
+    <h2>Tour speed</h2>
+    <div id="speeds" class="chips"></div>
+    <h2>Camera views</h2>
+    <div id="views" class="chips"></div>
+    <h2>Time of day <span id="time-label"></span></h2>
+    <input id="time" type="range" min="4.5" max="23.5" step="0.05" aria-label="Time of day">
+    <div id="times" class="chips"></div>
+    <h2>Weather</h2>
+    <div id="weathers" class="chips"></div>
+    <div id="status" role="status"></div>
+    <p class="keys"><kbd>1</kbd>–<kbd>7</kbd> tours, <kbd>T</kbd> full tour, <kbd>−</kbd> <kbd>+</kbd> speed, <kbd>Esc</kbd> stop, <kbd>N</kbd> next time of day, <kbd>W</kbd> weather, <kbd>H</kbd> hide this panel. Dragging stops a tour.</p>
   </div>
-  <h2>Fly-by tours</h2>
-  <div id="tours"></div>
-  <h2>Tour speed</h2>
-  <div id="speeds" class="chips"></div>
-  <h2>Camera views</h2>
-  <div id="views" class="chips"></div>
-  <h2>Time of day <span id="time-label"></span></h2>
-  <input id="time" type="range" min="4.5" max="23.5" step="0.05" aria-label="Time of day">
-  <div id="times" class="chips"></div>
-  <h2>Weather</h2>
-  <div id="weathers" class="chips"></div>
-  <h2>Model</h2>
-  <div id="models"></div>
-  <div id="status" role="status"></div>
-  <p class="keys"><kbd>1</kbd>–<kbd>7</kbd> tours, <kbd>T</kbd> full tour, <kbd>−</kbd> <kbd>+</kbd> speed, <kbd>Esc</kbd> stop, <kbd>N</kbd> next time of day, <kbd>W</kbd> weather, <kbd>H</kbd> hide this panel. Dragging stops a tour.</p>
+
+  <div id="panel-share" hidden>
+    <div class="share-head">
+      <button id="share-back" class="back-btn" type="button">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2L4 7l5 5"/></svg>
+        Back
+      </button>
+      <button id="share-close" class="icon-btn" type="button" title="Hide panel (H)" aria-label="Hide panel">
+        <svg viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg>
+      </button>
+    </div>
+    <h1>Share a link</h1>
+    <p class="sub">Changes preview live behind this panel.</p>
+    <h2>Start on</h2>
+    <div id="share-mode" class="seg" role="tablist" aria-label="Link type">
+      <button type="button" data-mode="tour">Tour</button>
+      <button type="button" data-mode="view">View</button>
+      <button type="button" data-mode="cam">Current angle</button>
+    </div>
+    <div id="share-picks" class="chips"></div>
+    <p id="share-cam-note" class="sub" hidden>Drag or zoom the 3D scene to frame the exact angle you want to share.</p>
+    <div id="share-speed-row">
+      <h2>Tour speed</h2>
+      <div id="share-speeds" class="chips"></div>
+    </div>
+    <h2>Time of day <span id="share-time-label"></span></h2>
+    <input id="share-time" type="range" min="4.5" max="23.5" step="0.05" aria-label="Shared time of day">
+    <div id="share-times" class="chips"></div>
+    <h2>Weather</h2>
+    <div id="share-weathers" class="chips"></div>
+    <label class="check"><input id="share-hide" type="checkbox" checked> Hide panel when opened</label>
+    <input id="share-url" class="field" type="text" readonly aria-label="Shareable link">
+    <div class="share-actions">
+      <button id="share-copy" type="button" class="tour primary">Copy link</button>
+      <a id="share-test" class="btn-ghost" href="#" target="_blank" rel="noopener">
+        Test link
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 2.5H3a1 1 0 00-1 1V11a1 1 0 001 1h7.5a1 1 0 001-1V8.5M8.5 2H12v3.5M12 2L6.5 7.5"/></svg>
+      </a>
+    </div>
+  </div>
 </aside>
 
 <div id="hud" aria-live="polite"><div id="caption"></div><div id="progress"><div id="progress-bar"></div></div></div>

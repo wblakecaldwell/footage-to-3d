@@ -131,4 +131,4 @@ export const FLIGHTS = [
   },
 ];
 
-export const TOUR_ORDER = ['water_skim', 'tower_spiral', 'staircase', 'reveal', 'figure_eight', 'grand_orbit'];
+export const TOUR_ORDER = FLIGHTS.map((f) => f.id);

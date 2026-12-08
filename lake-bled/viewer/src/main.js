@@ -55,9 +55,16 @@ const atmos = new Atmosphere({ renderer, scene, sky, sun, hemi, lake, pmrem });
 atmos.adopt(v1Island);
 scene.children.forEach((o) => { if (o !== v1Island && o !== lake && o.isObject3D) atmos.adopt(o, { windows: false }); });
 const clampHour = (h) => Math.min(23.5, Math.max(4.5, h));
+function parseTimeParam(val) {
+  if (!val) return FILMED_HOUR;
+  const preset = TIMES.find((t) => t.id === val.toLowerCase());
+  if (preset) return preset.hour;
+  const n = +val;
+  return Number.isFinite(n) ? clampHour(n) : FILMED_HOUR;
+}
 const photoreal = createPhotoreal({ scene, atmos, renderer });
 atmos.onApply = (p) => { photoreal.apply(p); if (splat) splat.setLook(p, photoreal.tintFor(p), scene.fog); };
-atmos.set({ hour: clampHour(+params.get('time') || FILMED_HOUR), weather: WEATHERS.some((w) => w.id === params.get('weather')) ? params.get('weather') : 'clear' }, true);
+atmos.set({ hour: parseTimeParam(params.get('time')), weather: WEATHERS.some((w) => w.id === params.get('weather')) ? params.get('weather') : 'clear' }, true);
 
 const camera = new THREE.PerspectiveCamera(45, W / H, 0.5, 20000);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -114,7 +121,6 @@ async function setModel(id) {
   for (const o of v1Surroundings) o.visible = !m.backdropMesh;
   for (const x of MODELS) if (x.backdropMesh) x.backdropMesh.visible = x.id === id;
   currentModel = id;
-  renderModelList();
   window.modelReady = true;
 }
 
@@ -132,13 +138,16 @@ const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3];
 let speed = 1;
 const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, t)));
 let play = null;        // { flight, start, from: {pos, look}, trans, queue }
+let activeView = 'hero'; // last selected named view, cleared once the visitor orbits away
 const look = controls.target; // current look-at point, shared with OrbitControls
 
 function flightPose(f, t) { return { pos: f.pos(t), look: f.look(t) }; }
 
-function startMove(target, { queue = null, tour = false } = {}) {
+function startMove(target, { queue = null, tour = false, instant = false } = {}) {
   // target: a flight object, or a static view { pos, look }
-  const f = target.pos instanceof Function ? target : {
+  const isFlight = target.pos instanceof Function;
+  activeView = isFlight ? null : target.id;
+  const f = isFlight ? target : {
     id: target.id, label: target.label, duration: 0.001, static: true,
     pos: () => new THREE.Vector3(...target.pos), look: () => new THREE.Vector3(...target.look),
   };
@@ -147,9 +156,10 @@ function startMove(target, { queue = null, tour = false } = {}) {
   play = {
     flight: f, queue, tour,
     from: { pos: camera.position.clone(), look: look.clone() },
-    trans: Math.min(5, Math.max(1.2, dist / 70)), // seconds to glide to the start of the move
+    trans: instant ? 0 : Math.min(5, Math.max(1.2, dist / 70)), // seconds to glide to the start of the move
     el: 0, // seconds into the move: the glide runs in real time, the flight itself at the chosen speed
   };
+  if (instant) { camera.position.copy(p0.pos); look.copy(p0.look); camera.lookAt(look); }
   controls.enabled = false;
   document.body.classList.add('flying');
   renderTourList();
@@ -196,17 +206,20 @@ function stepMove(dt) {
 
 const byId = (id) => FLIGHTS.find((f) => f.id === id);
 const tourQueue = () => TOUR_ORDER.map(byId);
-function startTour() { const [first, ...rest] = tourQueue(); startMove(first, { queue: rest, tour: true }); }
+function startTour(instant = false) { const [first, ...rest] = tourQueue(); startMove(first, { queue: rest, tour: true, instant }); }
 
 // stop a tour the moment the visitor takes control
-for (const ev of ['pointerdown', 'wheel', 'touchstart']) renderer.domElement.addEventListener(ev, () => stopMove(), { passive: true });
+for (const ev of ['pointerdown', 'wheel', 'touchstart']) renderer.domElement.addEventListener(ev, () => {
+  activeView = null;
+  stopMove();
+  if (panelShare && !panelShare.hidden) { shareState.mode = 'cam'; renderShareUI(); }
+}, { passive: true });
 
 // ---------- panel UI ----------
 const panel = document.getElementById('panel');
 const toggle = document.getElementById('toggle');
 const tourList = document.getElementById('tours');
 const viewList = document.getElementById('views');
-const modelList = document.getElementById('models');
 const status = document.getElementById('status');
 const progress = document.getElementById('progress-bar');
 const caption = document.getElementById('caption');
@@ -228,14 +241,141 @@ function renderAtmosUI() {
 timeSlider.addEventListener('input', () => { atmos.set({ hour: +timeSlider.value }, true); renderAtmosUI(); });
 
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } } };
-function setPanel(open) {
+function setPanel(open, persist = true) {
   document.body.classList.toggle('panel-closed', !open);
   toggle.setAttribute('aria-expanded', String(open));
-  store.set('bled-panel', open ? 'open' : 'closed');
+  if (persist) store.set('bled-panel', open ? 'open' : 'closed');
 }
-setPanel(store.get('bled-panel') !== 'closed' && !params.has('w'));
+const panelParam = params.get('panel');
+if (panelParam === '0' || panelParam === 'false') setPanel(false, false);
+else if (panelParam === '1' || panelParam === 'true') setPanel(true, false);
+else setPanel(store.get('bled-panel') !== 'closed' && !params.has('w'), false);
 toggle.addEventListener('click', () => setPanel(document.body.classList.contains('panel-closed')));
 document.getElementById('close').addEventListener('click', () => setPanel(false));
+
+// ---------- share link panel ----------
+const panelMain = document.getElementById('panel-main');
+const panelShare = document.getElementById('panel-share');
+const shareModeBtns = [...document.querySelectorAll('#share-mode button')];
+const sharePicks = document.getElementById('share-picks');
+const shareCamNote = document.getElementById('share-cam-note');
+const shareSpeedRow = document.getElementById('share-speed-row');
+const shareSpeeds = document.getElementById('share-speeds');
+const shareTime = document.getElementById('share-time');
+const shareTimeLabel = document.getElementById('share-time-label');
+const shareTimes = document.getElementById('share-times');
+const shareWeathers = document.getElementById('share-weathers');
+const shareHide = document.getElementById('share-hide');
+const shareUrlInput = document.getElementById('share-url');
+const shareCopyBtn = document.getElementById('share-copy');
+const shareTestLink = document.getElementById('share-test');
+const shareState = { mode: 'view', tour: 'all', view: 'hero', hide: true };
+
+function buildShareUrl() {
+  const q = new URLSearchParams();
+  if (shareState.mode === 'tour') {
+    q.set('tour', shareState.tour);
+    if (speed !== 1) q.set('speed', String(speed));
+  } else if (shareState.mode === 'view') {
+    q.set('view', shareState.view);
+  } else {
+    const vals = [...camera.position.toArray(), ...look.toArray()].map((n) => +n.toFixed(1));
+    q.set('cam', vals.join(','));
+  }
+  const timePreset = TIMES.find((t) => Math.abs(t.hour - atmos.hour) < 0.05);
+  if (timePreset) {
+    if (timePreset.id !== 'filmed') q.set('time', timePreset.id);
+  } else {
+    q.set('time', String(+atmos.hour.toFixed(2)));
+  }
+  if (atmos.weather !== 'clear') q.set('weather', atmos.weather);
+  if (shareState.hide) q.set('panel', '0');
+  const base = location.href.split(/[?#]/)[0];
+  const qs = q.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+function updateShareUrl() {
+  const url = buildShareUrl();
+  shareUrlInput.value = url;
+  shareTestLink.href = url;
+  return url;
+}
+
+function applyShareTarget() {
+  if (shareState.mode === 'tour') {
+    if (shareState.tour === 'all') startTour();
+    else if (byId(shareState.tour)) startMove(byId(shareState.tour));
+  } else if (shareState.mode === 'view') {
+    const v = VIEWS.find((x) => x.id === shareState.view) || VIEWS[0];
+    startMove(v);
+  } else {
+    activeView = null;
+    stopMove();
+  }
+}
+
+function renderShareUI() {
+  for (const b of shareModeBtns) {
+    const on = b.dataset.mode === shareState.mode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  sharePicks.hidden = shareState.mode === 'cam';
+  shareCamNote.hidden = shareState.mode !== 'cam';
+  if (shareState.mode === 'tour') {
+    sharePicks.replaceChildren(
+      button('Full tour', `chip${shareState.tour === 'all' ? ' on' : ''}`, () => { shareState.tour = 'all'; applyShareTarget(); renderShareUI(); }),
+      ...FLIGHTS.map((f) => button(f.label, `chip${shareState.tour === f.id ? ' on' : ''}`, () => { shareState.tour = f.id; applyShareTarget(); renderShareUI(); })),
+    );
+  } else if (shareState.mode === 'view') {
+    sharePicks.replaceChildren(
+      ...VIEWS.map((v) => button(v.label, `chip${shareState.view === v.id ? ' on' : ''}`, () => { shareState.view = v.id; applyShareTarget(); renderShareUI(); })),
+    );
+  }
+  shareSpeedRow.hidden = shareState.mode !== 'tour';
+  shareSpeeds.replaceChildren(...SPEEDS.map((x) => button(`${x}×`, `chip${x === speed ? ' on' : ''}`, () => { setSpeed(x); renderShareUI(); })));
+  shareTime.value = atmos.hour;
+  shareTimeLabel.textContent = fmtHour(atmos.hour);
+  shareTimes.replaceChildren(...TIMES.map((t) => button(t.label, `chip${Math.abs(t.hour - atmos.hour) < 0.05 ? ' on' : ''}`, () => { setAtmos({ hour: t.hour }); renderShareUI(); })));
+  shareWeathers.replaceChildren(...WEATHERS.map((w) => button(w.label, `chip${w.id === atmos.weather ? ' on' : ''}`, () => { setAtmos({ weather: w.id }); renderShareUI(); })));
+  shareHide.checked = shareState.hide;
+  updateShareUrl();
+}
+
+function setShareMode(on) {
+  if (on) {
+    if (play && play.tour) { shareState.mode = 'tour'; shareState.tour = 'all'; }
+    else if (play && !play.flight.static) { shareState.mode = 'tour'; shareState.tour = play.flight.id; }
+    else if (activeView && VIEWS.some((v) => v.id === activeView)) { shareState.mode = 'view'; shareState.view = activeView; }
+    else { shareState.mode = 'cam'; }
+    renderShareUI();
+  }
+  document.body.classList.toggle('sharing', on);
+  panelMain.hidden = on;
+  panelShare.hidden = !on;
+}
+
+document.getElementById('share-btn').addEventListener('click', () => setShareMode(true));
+document.getElementById('share-back').addEventListener('click', () => setShareMode(false));
+document.getElementById('share-close').addEventListener('click', () => { setShareMode(false); setPanel(false); });
+for (const b of shareModeBtns) {
+  b.addEventListener('click', () => { shareState.mode = b.dataset.mode; applyShareTarget(); renderShareUI(); });
+}
+shareTime.addEventListener('input', () => { atmos.set({ hour: +shareTime.value }, true); renderAtmosUI(); renderShareUI(); });
+shareHide.addEventListener('change', () => { shareState.hide = shareHide.checked; updateShareUrl(); });
+shareUrlInput.addEventListener('click', () => shareUrlInput.select());
+controls.addEventListener('end', () => { if (!panelShare.hidden && shareState.mode === 'cam') updateShareUrl(); });
+let copyTimer = 0;
+shareCopyBtn.addEventListener('click', async () => {
+  const url = updateShareUrl();
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; } catch { /* fallback below */ }
+  if (!ok) { shareUrlInput.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+  shareCopyBtn.textContent = ok ? 'Copied!' : 'Select link above';
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { shareCopyBtn.textContent = 'Copy link'; }, 1800);
+});
 
 function button(label, cls, onClick, title = '') {
   const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label;
@@ -255,23 +395,13 @@ function renderTourList() {
 function renderViewList() {
   viewList.replaceChildren(...VIEWS.map((v) => button(v.label, 'chip', () => startMove(v))));
 }
-function renderModelList() {
-  modelList.replaceChildren(...MODELS.map((m) => {
-    const b = button('', `model${m.id === currentModel ? ' active' : ''}`, () => setModel(m.id));
-    b.disabled = !m.available;
-    const t = document.createElement('span'); t.className = 'model-name'; t.textContent = m.label;
-    const n = document.createElement('span'); n.className = 'model-note'; n.textContent = m.note;
-    b.append(t, n); b.setAttribute('aria-pressed', String(m.id === currentModel));
-    return b;
-  }));
-}
 { const want = +params.get('speed') || +store.get('bled-speed'); if (SPEEDS.includes(want)) speed = want; }
-renderTourList(); renderViewList(); renderModelList(); renderAtmosUI(); renderSpeedUI();
+renderTourList(); renderViewList(); renderAtmosUI(); renderSpeedUI();
 
 addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input,select,textarea')) return;
   if (e.key === 'h' || e.key === 'H') setPanel(document.body.classList.contains('panel-closed'));
-  else if (e.key === 'Escape') stopMove();
+  else if (e.key === 'Escape') { if (!panelShare.hidden) setShareMode(false); else stopMove(); }
   else if (e.key === 't' || e.key === 'T') (play && play.tour ? stopMove() : startTour());
   else if (/^[1-9]$/.test(e.key) && FLIGHTS[+e.key - 1]) startMove(FLIGHTS[+e.key - 1]);
   else if (e.key === '-' || e.key === '_') setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]);
@@ -298,10 +428,22 @@ function loop() {
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
-const startModel = params.get('model') || (fixedSize ? '' : 'v4'); // painted buildings + splat trees by default; v1 shows while it loads
+const startModel = params.get('model');
 if (startModel) setModel(startModel);
-if (params.get('tour') === 'all') startTour();
-else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.get('tour')));
+else window.modelReady = true;
+if (params.get('tour') === 'all') startTour(true);
+else if (params.get('tour') && byId(params.get('tour'))) startMove(byId(params.get('tour')), { instant: true });
+else if (params.get('view') && VIEWS.some((v) => v.id === params.get('view'))) {
+  const v = VIEWS.find((x) => x.id === params.get('view'));
+  activeView = v.id;
+  camera.position.fromArray(v.pos); controls.target.fromArray(v.look); controls.update();
+} else if (params.get('cam')) {
+  const n = params.get('cam').split(',').map(Number);
+  if (n.length === 6 && n.every(Number.isFinite)) {
+    activeView = null;
+    camera.position.set(n[0], n[1], n[2]); controls.target.set(n[3], n[4], n[5]); controls.update();
+  }
+}
 loop();
 
 // hooks for headless checks: pose the camera at time t (0..1) of a flight and render one frame
