@@ -1,9 +1,12 @@
 {
   "name": "lake-bled-viewer",
   "private": true,
+  "type": "module",
   "description": "Shared Lake Bled explorer: model switcher and fly-by tours",
   "scripts": {
     "build": "node build.mjs",
+    "test": "node --test test/flights.test.mjs test/links.test.mjs test/weather.test.mjs",
+    "test:smoke": "node --test test/smoke.test.mjs",
     "check": "node render-check.mjs"
   },
   "dependencies": {

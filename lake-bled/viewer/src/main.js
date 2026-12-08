@@ -8,6 +8,7 @@ import { FLIGHTS, TOUR_ORDER } from './flights.js';
 import { MODELS } from './models.js';
 import { Atmosphere, TIMES, WEATHERS, FILMED_HOUR } from './weather.js';
 import { createPhotoreal } from './photoreal.js';
+import { parseTimeParam, parseCamParam, parsePanelParam, buildShareUrl as formatShareUrl } from './links.js';
 
 const params = new URLSearchParams(location.search);
 const fixedSize = params.get('w');
@@ -54,17 +55,9 @@ const v1Surroundings = scene.children.filter((o) => !beforeWorld.has(o) && o !==
 const atmos = new Atmosphere({ renderer, scene, sky, sun, hemi, lake, pmrem });
 atmos.adopt(v1Island);
 scene.children.forEach((o) => { if (o !== v1Island && o !== lake && o.isObject3D) atmos.adopt(o, { windows: false }); });
-const clampHour = (h) => Math.min(23.5, Math.max(4.5, h));
-function parseTimeParam(val) {
-  if (!val) return FILMED_HOUR;
-  const preset = TIMES.find((t) => t.id === val.toLowerCase());
-  if (preset) return preset.hour;
-  const n = +val;
-  return Number.isFinite(n) ? clampHour(n) : FILMED_HOUR;
-}
 const photoreal = createPhotoreal({ scene, atmos, renderer });
 atmos.onApply = (p) => { photoreal.apply(p); if (splat) splat.setLook(p, photoreal.tintFor(p), scene.fog); };
-atmos.set({ hour: parseTimeParam(params.get('time')), weather: WEATHERS.some((w) => w.id === params.get('weather')) ? params.get('weather') : 'clear' }, true);
+atmos.set({ hour: parseTimeParam(params.get('time'), TIMES, FILMED_HOUR), weather: WEATHERS.some((w) => w.id === params.get('weather')) ? params.get('weather') : 'clear' }, true);
 
 const camera = new THREE.PerspectiveCamera(45, W / H, 0.5, 20000);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -246,9 +239,8 @@ function setPanel(open, persist = true) {
   toggle.setAttribute('aria-expanded', String(open));
   if (persist) store.set('bled-panel', open ? 'open' : 'closed');
 }
-const panelParam = params.get('panel');
-if (panelParam === '0' || panelParam === 'false') setPanel(false, false);
-else if (panelParam === '1' || panelParam === 'true') setPanel(true, false);
+const panelParam = parsePanelParam(params.get('panel'));
+if (panelParam !== null) setPanel(panelParam, false);
 else setPanel(store.get('bled-panel') !== 'closed' && !params.has('w'), false);
 toggle.addEventListener('click', () => setPanel(document.body.classList.contains('panel-closed')));
 document.getElementById('close').addEventListener('click', () => setPanel(false));
@@ -272,27 +264,19 @@ const shareTestLink = document.getElementById('share-test');
 const shareState = { mode: 'view', tour: 'all', view: 'hero', hide: true };
 
 function buildShareUrl() {
-  const q = new URLSearchParams();
-  if (shareState.mode === 'tour') {
-    q.set('tour', shareState.tour);
-    if (speed !== 1) q.set('speed', String(speed));
-  } else if (shareState.mode === 'view') {
-    q.set('view', shareState.view);
-  } else {
-    const vals = [...camera.position.toArray(), ...look.toArray()].map((n) => +n.toFixed(1));
-    q.set('cam', vals.join(','));
-  }
-  const timePreset = TIMES.find((t) => Math.abs(t.hour - atmos.hour) < 0.05);
-  if (timePreset) {
-    if (timePreset.id !== 'filmed') q.set('time', timePreset.id);
-  } else {
-    q.set('time', String(+atmos.hour.toFixed(2)));
-  }
-  if (atmos.weather !== 'clear') q.set('weather', atmos.weather);
-  if (shareState.hide) q.set('panel', '0');
-  const base = location.href.split(/[?#]/)[0];
-  const qs = q.toString();
-  return qs ? `${base}?${qs}` : base;
+  return formatShareUrl({
+    base: location.href,
+    mode: shareState.mode,
+    tour: shareState.tour,
+    view: shareState.view,
+    cam: { pos: camera.position.toArray(), look: look.toArray() },
+    speed,
+    hour: atmos.hour,
+    weather: atmos.weather,
+    hide: shareState.hide,
+    times: TIMES,
+    defaultHour: FILMED_HOUR,
+  });
 }
 
 function updateShareUrl() {
@@ -438,10 +422,10 @@ else if (params.get('view') && VIEWS.some((v) => v.id === params.get('view'))) {
   activeView = v.id;
   camera.position.fromArray(v.pos); controls.target.fromArray(v.look); controls.update();
 } else if (params.get('cam')) {
-  const n = params.get('cam').split(',').map(Number);
-  if (n.length === 6 && n.every(Number.isFinite)) {
+  const c = parseCamParam(params.get('cam'));
+  if (c) {
     activeView = null;
-    camera.position.set(n[0], n[1], n[2]); controls.target.set(n[3], n[4], n[5]); controls.update();
+    camera.position.fromArray(c.pos); controls.target.fromArray(c.look); controls.update();
   }
 }
 loop();
