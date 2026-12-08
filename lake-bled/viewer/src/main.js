@@ -130,24 +130,34 @@ const VIEWS = [
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2, 3];
 let speed = 1;
 const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, t)));
-let play = null;        // { flight, start, from: {pos, look}, trans, queue }
+let play = null;        // { flight, startT, from: {pos, look}, trans, queue, tour, el }
+let pausedTour = null;  // saved when user touches/drags the canvas mid-tour so they can resume
 let activeView = 'hero'; // last selected named view, cleared once the visitor orbits away
 const look = controls.target; // current look-at point, shared with OrbitControls
+const resumeToast = document.getElementById('resume-toast');
+const resumeMsg = document.getElementById('resume-msg');
+function hideResumeToast() { pausedTour = null; resumeToast.hidden = true; }
+function showResumeToast(saved) {
+  pausedTour = saved;
+  resumeMsg.textContent = saved.tour ? `Tour paused · ${saved.flight.label}` : `Paused · ${saved.flight.label}`;
+  resumeToast.hidden = false;
+}
 
 function flightPose(f, t) { return { pos: f.pos(t), look: f.look(t) }; }
 
-function startMove(target, { queue = null, tour = false, instant = false } = {}) {
+function startMove(target, { queue = null, tour = false, instant = false, startT = 0 } = {}) {
   // target: a flight object, or a static view { pos, look }
+  hideResumeToast();
   const isFlight = target.pos instanceof Function;
   activeView = isFlight ? null : target.id;
   const f = isFlight ? target : {
     id: target.id, label: target.label, duration: 0.001, static: true,
     pos: () => new THREE.Vector3(...target.pos), look: () => new THREE.Vector3(...target.look),
   };
-  const p0 = flightPose(f, 0);
+  const p0 = flightPose(f, startT);
   const dist = camera.position.distanceTo(p0.pos);
   play = {
-    flight: f, queue, tour,
+    flight: f, queue, tour, startT,
     from: { pos: camera.position.clone(), look: look.clone() },
     trans: instant ? 0 : Math.min(5, Math.max(1.2, dist / 70)), // seconds to glide to the start of the move
     el: 0, // seconds into the move: the glide runs in real time, the flight itself at the chosen speed
@@ -173,12 +183,12 @@ function stepMove(dt) {
   const el = play.el;
   if (el < trans) {
     const k = ease(el / trans);
-    const p0 = flightPose(f, 0);
+    const p0 = flightPose(f, play.startT);
     camera.position.copy(from.pos).lerp(p0.pos, k);
     look.copy(from.look).lerp(p0.look, k);
-    progress.style.width = '0';
+    progress.style.width = `${play.startT * 100}%`;
   } else {
-    const raw = (el - trans) / f.duration;
+    const raw = play.startT + (el - trans) / f.duration;
     // flights are closed loops at constant speed: a single flight repeats with no seam
     const loopForever = !f.static && !play.queue;
     const t = f.static ? 1 : loopForever ? raw - Math.floor(raw) : Math.min(1, raw);
@@ -201,12 +211,27 @@ const byId = (id) => FLIGHTS.find((f) => f.id === id);
 const tourQueue = () => TOUR_ORDER.map(byId);
 function startTour(instant = false) { const [first, ...rest] = tourQueue(); startMove(first, { queue: rest, tour: true, instant }); }
 
-// stop a tour the moment the visitor takes control
+// pause a tour the moment the visitor takes control, offering a one-tap Resume pill
 for (const ev of ['pointerdown', 'wheel', 'touchstart']) renderer.domElement.addEventListener(ev, () => {
   activeView = null;
-  stopMove();
+  if (play && !play.flight.static) {
+    const raw = play.el < play.trans ? play.startT : play.startT + (play.el - play.trans) / play.flight.duration;
+    const t = play.queue ? Math.min(0.99, raw) : raw - Math.floor(raw);
+    const saved = { flight: play.flight, queue: play.queue, tour: play.tour, t };
+    stopMove();
+    showResumeToast(saved);
+  } else {
+    stopMove();
+  }
   if (panelShare && !panelShare.hidden) { shareState.mode = 'cam'; renderShareUI(); }
 }, { passive: true });
+
+document.getElementById('resume-btn').addEventListener('click', () => {
+  if (!pausedTour) return;
+  const s = pausedTour;
+  startMove(s.flight, { queue: s.queue, tour: s.tour, startT: s.t });
+});
+document.getElementById('resume-dismiss').addEventListener('click', () => hideResumeToast());
 
 // ---------- panel UI ----------
 const panel = document.getElementById('panel');
@@ -385,7 +410,7 @@ renderTourList(); renderViewList(); renderAtmosUI(); renderSpeedUI();
 addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input,select,textarea')) return;
   if (e.key === 'h' || e.key === 'H') setPanel(document.body.classList.contains('panel-closed'));
-  else if (e.key === 'Escape') { if (!panelShare.hidden) setShareMode(false); else stopMove(); }
+  else if (e.key === 'Escape') { if (!panelShare.hidden) setShareMode(false); else { hideResumeToast(); stopMove(); } }
   else if (e.key === 't' || e.key === 'T') (play && play.tour ? stopMove() : startTour());
   else if (/^[1-9]$/.test(e.key) && FLIGHTS[+e.key - 1]) startMove(FLIGHTS[+e.key - 1]);
   else if (e.key === '-' || e.key === '_') setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]);

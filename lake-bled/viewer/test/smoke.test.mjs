@@ -43,11 +43,27 @@ test('built explore/index.html smoke test (default + shared links)', { skip: !fs
   }));
   assert.deepEqual(winter, { closed: true, hour: 13, weather: 'snow' });
 
-  const nightTour = await openAndCheck('?tour=all&time=night&weather=rain&panel=0', () => ({
-    closed: document.body.classList.contains('panel-closed'),
-    flying: document.body.classList.contains('flying'),
-    hour: window.__atmosObj.hour,
-    weather: window.__atmosObj.weather,
-  }));
-  assert.deepEqual(nightTour, { closed: true, flying: true, hour: 23, weather: 'rain' });
+  const nightTour = await openAndCheck('?tour=all&time=night&weather=rain&panel=0', () => {
+    const before = {
+      closed: document.body.classList.contains('panel-closed'),
+      flying: document.body.classList.contains('flying'),
+      hour: window.__atmosObj.hour,
+      weather: window.__atmosObj.weather,
+    };
+    document.querySelector('#stage canvas').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const paused = {
+      flying: document.body.classList.contains('flying'),
+      toastVisible: !document.getElementById('resume-toast').hidden,
+      msg: document.getElementById('resume-msg').textContent,
+    };
+    document.getElementById('resume-btn').click();
+    const resumed = {
+      flying: document.body.classList.contains('flying'),
+      toastVisible: !document.getElementById('resume-toast').hidden,
+    };
+    return { before, paused, resumed };
+  });
+  assert.deepEqual(nightTour.before, { closed: true, flying: true, hour: 23, weather: 'rain' });
+  assert.deepEqual(nightTour.paused, { flying: false, toastVisible: true, msg: 'Tour paused · Grand orbit' });
+  assert.deepEqual(nightTour.resumed, { flying: true, toastVisible: false });
 });

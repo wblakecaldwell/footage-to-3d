@@ -72,7 +72,17 @@ body.flying #hud{opacity:1}
 #caption{font-size:15px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.55);margin-bottom:7px}
 #progress{height:3px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden}
 #progress-bar{height:100%;width:0;background:#fff}
-body.render #toggle, body.render #panel, body.render #hud{display:none}
+#resume-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:10px;
+  padding:8px 10px 8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 8px 24px rgba(0,0,0,.28);font-size:13px;white-space:nowrap;max-width:calc(100vw - 28px)}
+#resume-toast[hidden]{display:none}
+#resume-msg{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+#resume-btn{padding:5px 11px;border-radius:8px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12.5px}
+#resume-btn:hover{filter:brightness(1.06)}
+#resume-dismiss{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);background:transparent;display:grid;place-items:center;color:var(--muted)}
+#resume-dismiss:hover{background:rgba(255,255,255,.1);color:var(--ink)}
+#resume-dismiss svg{width:11px;height:11px}
+body.render #toggle, body.render #panel, body.render #hud, body.render #resume-toast{display:none}
 @media (prefers-reduced-motion:reduce){#panel,#toggle,#hud{transition:none}}
 </style>
 </head>
@@ -157,6 +167,13 @@ body.render #toggle, body.render #panel, body.render #hud{display:none}
 </aside>
 
 <div id="hud" aria-live="polite"><div id="caption"></div><div id="progress"><div id="progress-bar"></div></div></div>
+<div id="resume-toast" role="status" aria-live="polite" hidden>
+  <span id="resume-msg">Tour paused</span>
+  <button id="resume-btn" type="button">Resume tour</button>
+  <button id="resume-dismiss" type="button" title="Dismiss" aria-label="Dismiss">
+    <svg viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg>
+  </button>
+</div>
 
 <script>if(location.search.includes('w='))document.body.classList.add('render')</script>
 <script>/*BUNDLE*/</script>
